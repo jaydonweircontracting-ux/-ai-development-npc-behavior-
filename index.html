@@ -107,14 +107,9 @@ for (let i = 1; i < npcs.length; i++) {
     npcs[i].name = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin"][Math.floor(Math.random() * 20)];
   }
 }
-// Adult and infant are family from the start.
-npcs[0].relationships[npcs[1].id] = { name: npcs[1].name, value: 9, family: true, metDay: 1 };
-npcs[1].relationships[npcs[0].id] = { name: npcs[0].name, value: 10, family: true, metDay: 1 };
-// The adult knows this is their child; the baby knows its parent.
-npcs[0].childId = npcs[1].id;
-npcs[1].parentId = npcs[0].id;
-npcs[0].memories.push({ day: 1, text: `${npcs[1].name} is my child. I must keep them fed and safe` });
-npcs[1].memories.push({ day: 1, text: `${npcs[0].name} is my parent` });
+// They don't know this is their baby. Only babies born from a
+// mother and father in the sim are known as their child.
+npcs[0].memories.push({ day: 1, text: `A small crying thing is near. What is it?` });
 let selectedNpc = npcs[0];
 for (const npc of npcs) {
   npc.feeling = Math.max(1, Math.min(10, 3 + npc.personality * 0.5));
