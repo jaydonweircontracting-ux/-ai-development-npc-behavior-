@@ -545,12 +545,21 @@ function advanceTime(minutes) {
     // both parents, generation after generation.
     if (npc.gender === "Female" && npc.partnerId && npcAge(npc) >= 18 &&
         npcAge(npc) <= 45 && !npc.pregnantUntil &&
-        Math.random() < minutes / (1440 * 20)) {
+        Math.random() < minutes / (1440 * 3)) {
+      // Partners spend private time together; each time, she may
+      // conceive. A child is born after nine months.
+      const partner0 = npcs.find(o => o.id === npc.partnerId);
+      npc.feeling = Math.min(10, npc.feeling + 1);
+      if (partner0) partner0.feeling = Math.min(10, partner0.feeling + 1);
+      if (Math.random() >= 0.25) {
+        // No pregnancy this time.
+      } else {
       npc.pregnantUntil = gameMinutes + 9 * 1440;
       remember(npc, "I'm pregnant! ❤️");
       think(npc, "I'm going to have a baby ❤️", true);
       const partner = npcs.find(o => o.id === npc.partnerId);
       if (partner) remember(partner, `${npc.name} is pregnant with our child ❤️`);
+      }
     }
     if (npc.pregnantUntil && gameMinutes >= npc.pregnantUntil) {
       npc.pregnantUntil = 0;
@@ -1227,6 +1236,7 @@ function startNeed(npc, need, w, h) {
 // build the campfire near the starting location from stone and
 // sticks. Returns true if it set a task.
 function fireTask(npc, w, h) {
+  if (npcAge(npc) < 13) return false;   // children don't make fire
   if (campfire) return false;
   const inv = npc.inventory;
   if (!npc.knowledge.fire) {
@@ -1248,6 +1258,7 @@ function fireTask(npc, w, h) {
 }
 
 function mineStoneTask(npc, w, h) {
+  if (npcAge(npc) < 13) return false;   // children can't do heavy work
   if (npc.fear >= 9 && npc.warmth > 3) return false;   // too scared to mine yet
   if (npc.intelligence < 250 || !npc.inspected || !npc.inspected.rock) return false;   // inspect a rock first
   if (npc.energy < 1 && npc.warmth > 3) return false;   // too tired for heavy work
@@ -1275,6 +1286,7 @@ function sticksTask(npc, w, h) {
 // The want for a house is there from the start, after food and
 // survival: chop logs, then build the hut.
 function houseTask(npc, w, h) {
+  if (npcAge(npc) < 18) return false;   // building a hut is adult work
   if (npc.fear >= 9) return false;   // too scared for big work yet
   if (hut || !npc.knowledge.buildHut) return false;
   if (npc.energy < 1) return false;   // too tired to chop/build
