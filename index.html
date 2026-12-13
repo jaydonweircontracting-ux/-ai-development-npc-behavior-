@@ -119,6 +119,7 @@ const ctx = canvas.getContext("2d");
 // 1 game minute per real second (a full day every 24 minutes).
 let gameMinutes = 8 * 60;
 let lastTick = performance.now();
+let grassGrowTimer = 0;
 
 function clockText() {
   const total = Math.floor(gameMinutes) % (24 * 60);
@@ -185,6 +186,21 @@ function drawFastForward(w) {
 // hits 0 and the dot turns grey.
 function advanceTime(minutes) {
   gameMinutes += minutes;
+
+  // Grass randomly grows back so the world never runs out:
+  // roughly one new tuft every game hour, up to a cap.
+  grassGrowTimer += minutes;
+  while (grassGrowTimer >= 60) {
+    grassGrowTimer -= 60;
+    if (grass.length < 130) {
+      const x = Math.random();
+      const y = Math.random();
+      if (Math.abs(y - river.y) >= 0.035) {
+        grass.push({ x, y, scale: 0.7 + Math.random() * 0.7, lean: Math.random() * 2 - 1 });
+      }
+    }
+  }
+
   for (const npc of npcs) {
     if (npc.dead) continue;
     if (npc.hunger > (npc.prevHunger ?? npc.hunger) ||
@@ -383,12 +399,14 @@ function drawLighting(w, h) {
   ctx.fillRect(0, 0, w, h);
 }
 
-// NPC behaviour. When water drops to about 5, the need for water
-// triggers: head for the stream, drink from the river, come back.
-// Food at about 5 triggers the need too, but there is no food
-// source in the world yet.
+// NPC behaviour. Needs trigger at about 5: water sends him to the
+// stream to drink, food sends him to the nearest grass tuft to eat
+// it (the tuft disappears). At 1-2 a need is a huge priority: it
+// stops whatever he is doing and he goes for it immediately.
 const NEED_THRESHOLD = 5;
+const CRITICAL_THRESHOLD = 2;
 const WALK_SPEED = 55;   // pixels per real second
+const FOOD_PER_TUFT = 4;
 
 function moveToward(npc, tx, ty, dt, w, h) {
   const dx = (tx - npc.x) * w;
@@ -405,11 +423,55 @@ function moveToward(npc, tx, ty, dt, w, h) {
   return false;
 }
 
+function nearestTuft(npc, w, h) {
+  let best = null, bestDist = Infinity;
+  for (const tuft of grass) {
+    const d = Math.hypot((tuft.x - npc.x) * w, (tuft.y - npc.y) * h);
+    if (d < bestDist) { bestDist = d; best = tuft; }
+  }
+  return best;
+}
+
+// Which need to act on, or null. Critical (1-2) beats everything;
+// otherwise the lower of the two needs at or below the threshold.
+function urgentNeed(npc) {
+  const waterCritical = npc.water <= CRITICAL_THRESHOLD;
+  const foodCritical = npc.hunger <= CRITICAL_THRESHOLD;
+  if (waterCritical && foodCritical) return npc.water <= npc.hunger ? "water" : "food";
+  if (waterCritical) return "water";
+  if (foodCritical) return "food";
+  return null;
+}
+
+function normalNeed(npc) {
+  const waterNeed = npc.water <= NEED_THRESHOLD;
+  const foodNeed = npc.hunger <= NEED_THRESHOLD;
+  if (waterNeed && foodNeed) return npc.water <= npc.hunger ? "water" : "food";
+  if (waterNeed) return "water";
+  if (foodNeed) return "food";
+  return null;
+}
+
+function startNeed(npc, need) {
+  npc.state = need === "water" ? "toWater" : "toFood";
+  npc.targetTuft = null;
+}
+
 function updateNpc(npc, dt, w, h) {
   if (npc.dead) return;
-  if (npc.state === "idle") {
-    if (npc.water <= NEED_THRESHOLD) npc.state = "toWater";
-  } else if (npc.state === "toWater") {
+
+  // Huge priority: a critical need stops the current task.
+  const critical = urgentNeed(npc);
+  const doingWater = npc.state === "toWater" || npc.state === "drinking";
+  const doingFood = npc.state === "toFood" || npc.state === "eating";
+  if (critical === "water" && !doingWater) startNeed(npc, "water");
+  else if (critical === "food" && !doingFood) startNeed(npc, "food");
+  else if (!critical && (npc.state === "idle" || npc.state === "returning")) {
+    const need = normalNeed(npc);
+    if (need) startNeed(npc, need);
+  }
+
+  if (npc.state === "toWater") {
     // Stand at the bank, dot touching the water.
     const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - npc.radius + 4) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
@@ -423,6 +485,26 @@ function updateNpc(npc, dt, w, h) {
     }
     npc.drinkTimer -= dt;
     if (npc.drinkTimer <= 0) npc.state = "returning";
+  } else if (npc.state === "toFood") {
+    if (!npc.targetTuft || !grass.includes(npc.targetTuft)) {
+      npc.targetTuft = nearestTuft(npc, w, h);
+    }
+    if (!npc.targetTuft) {
+      npc.state = "returning";   // no grass left in the world
+    } else if (moveToward(npc, npc.targetTuft.x, npc.targetTuft.y, dt, w, h)) {
+      npc.state = "eating";
+      npc.drinkTimer = 1.5;
+    }
+  } else if (npc.state === "eating") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      // Interact with the grass: eat it, the tuft disappears.
+      const i = grass.indexOf(npc.targetTuft);
+      if (i >= 0) grass.splice(i, 1);
+      npc.targetTuft = null;
+      npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT);
+      npc.state = npc.hunger <= NEED_THRESHOLD ? "toFood" : "returning";
+    }
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
       npc.state = "idle";
@@ -432,9 +514,11 @@ function updateNpc(npc, dt, w, h) {
 
 function npcNeedLabel(npc) {
   if (npc.dead) return null;
-  if (npc.state === "toWater" || npc.state === "drinking") return "Water!";
-  if (npc.hunger <= NEED_THRESHOLD) return "Food!";
-  if (npc.water <= NEED_THRESHOLD) return "Water!";
+  const bang = (v) => v <= CRITICAL_THRESHOLD ? "!!" : "!";
+  if (npc.state === "toWater" || npc.state === "drinking") return "Water" + bang(npc.water);
+  if (npc.state === "toFood" || npc.state === "eating") return "Food" + bang(npc.hunger);
+  if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
+  if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
 }
 
@@ -515,6 +599,9 @@ window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", resize);
 resize();
 requestAnimationFrame(tick);
+
+// Debug hook for probes.
+window.__world = { npcs, grass, river };
 </script>
 </body>
 </html>
