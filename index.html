@@ -837,6 +837,8 @@ function advanceTime(minutes) {
         parent.griefUntil = gameMinutes + 30 * 1440;
         parent.lostChild = npc.name;
         parent.empathy = Math.max(0, (parent.empathy ?? 10) - 3);
+        parent.learnDrive = (parent.learnDrive || 0) + 1;   // loss drives learning
+        parent.intelligence = Math.min(1000, parent.intelligence + 60);
         remember(parent, `${npc.name} died. I failed my child`);
         think(parent, `No... ${npc.name}... 😭`);
       }
