@@ -53,6 +53,7 @@ const npcs = [
     feeling: 5,
     sight: 1 + Math.floor(Math.random() * 10),   // eyesight 1-10
     energy: 10, maxEnergy: 10, energyCap: 10,
+    bathroom: 0,   // 0 empty, 10 instant relief
     insulation: 0,   // clothing will raise this and negate cold drain
     state: "idle", drinkTimer: 0,
     inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0, logs: 0, sticks: 0, planks: 0, stone: 0, flint: 0 },
@@ -437,6 +438,7 @@ function advanceTime(minutes) {
     if (npc.warmth < 4) moodTarget -= 2;
     if (npc.health < 5) moodTarget -= 2;
     if (npc.energy < 3) moodTarget -= 1.5;
+    if (npc.bathroom >= 8) moodTarget -= 1.5;
     if (npc.state === "wandering" || npc.state === "warming" ||
         npc.state === "sleeping" || npc.state === "resting") moodTarget += 1.5;
     moodTarget = Math.max(1, Math.min(10, moodTarget));
@@ -445,6 +447,15 @@ function advanceTime(minutes) {
     npc.feeling = Math.max(1, Math.min(10, npc.feeling));
     if (npc.talkCooldown > 0) npc.talkCooldown -= minutes;
     if (npc.upsetTimer > 0) npc.upsetTimer -= minutes;
+    // Bathroom slowly fills on its own too. At 10 it's instant
+    // relief right where he stands, poop on the ground.
+    npc.bathroom = Math.min(10, npc.bathroom + minutes / 400);
+    if (npc.bathroom >= 10 && npc.state !== "relieving") {
+      poops.push({ x: npc.x, y: npc.y, born: gameMinutes });
+      npc.bathroom = 0;
+      npc.justPooped = 3;
+    }
+    if (npc.justPooped > 0) npc.justPooped -= minutes;
     // Energy: full on waking, drains through the day, refills in
     // sleep up to the cap (lower if he stayed up too long).
     if (npc.state === "sleeping") {
@@ -460,6 +471,11 @@ function advanceTime(minutes) {
     }
     npc.prevHunger = npc.hunger;
     npc.prevWater = npc.water;
+  }
+
+  // Poops fade away after 2 days.
+  for (let i = poops.length - 1; i >= 0; i--) {
+    if (gameMinutes - poops[i].born > 2 * 24 * 60) poops.splice(i, 1);
   }
 
   // Communication: NPCs near each other talk now and then.
@@ -631,6 +647,7 @@ function drawBars() {
   drawBar(180, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
   drawBar(208, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
   drawBar(236, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
+  drawBar(264, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -642,11 +659,11 @@ function drawBars() {
     `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 272);
+    12, 300);
   ctx.fillText(
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 292);
+    12, 320);
   ctx.shadowBlur = 0;
 }
 
@@ -1003,6 +1020,15 @@ function updateNpc(npc, dt, w, h) {
     // then the bedtime decision sends him back to bed.
     startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
   }
+  else if (!critical && npc.bathroom >= 7.5 &&
+           npc.state !== "toBathroom" && npc.state !== "relieving" &&
+           (npc.state !== "sleeping" || npc.bathroom >= 9.5)) {
+    // Bathroom at 7-8: go find a spot away from home and relieve
+    // himself before it hits 10. Wakes him if it's desperate.
+    npc.insideHut = false;
+    npc.state = "toBathroom";
+    npc.bathroomSpot = null;
+  }
   else if (!critical && !doingWater && !doingFood && !doingWarmth &&
            npc.state !== "sleeping" && npc.state !== "toBed" &&
            npc.state !== "resting" && npc.state !== "toRest") {
@@ -1105,7 +1131,33 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer = 3 + Math.random() * 6;
   }
 
-  if (npc.state === "toWater") {
+  if (npc.state === "toBathroom") {
+    if (!npc.bathroomSpot) {
+      // A spot away from home, field and river, on his side.
+      const candidates = [
+        [npc.homeX - 0.22, npc.homeY - 0.12], [npc.homeX + 0.22, npc.homeY - 0.12],
+        [npc.homeX - 0.25, npc.homeY + 0.08], [npc.homeX + 0.05, npc.homeY - 0.2],
+      ];
+      const spot = candidates.find(([x, y]) =>
+        x > 0.05 && x < 0.95 && y > 0.05 &&
+        y * h < riverYAt(x * w, h) - river.width / 2 - 30 &&
+        !insideField(x, y, w, h)) || [npc.homeX - 0.2, npc.homeY];
+      npc.bathroomSpot = { x: spot[0], y: spot[1] };
+    }
+    if (moveToward(npc, npc.bathroomSpot.x, npc.bathroomSpot.y, dt, w, h)) {
+      npc.state = "relieving";
+      npc.drinkTimer = 2;
+    }
+  } else if (npc.state === "relieving") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      poops.push({ x: npc.x, y: npc.y + 0.015, born: gameMinutes });
+      npc.bathroom = 0;
+      npc.justPooped = 3;
+      npc.bathroomSpot = null;
+      npc.state = "returning";
+    }
+  } else if (npc.state === "toWater") {
     // Stand at the bank, dot touching the water.
     const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - npc.radius + 4) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
@@ -1119,6 +1171,7 @@ function updateNpc(npc, dt, w, h) {
     }
     npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
+      npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // drinking fills it
       // Efficient: already out for water, so top up food too if
       // it's getting low, instead of a separate trip later. If
       // hunger is decent, don't bother.
@@ -1147,6 +1200,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
       npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT);
+      npc.bathroom = Math.min(10, npc.bathroom + 1.5);
       npc.inventory.grassSeed += 1;
       if (npc.hunger <= NEED_THRESHOLD) {
         npc.state = "toFood";
@@ -1259,6 +1313,7 @@ function updateNpc(npc, dt, w, h) {
         npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3);
       }
       npc.eatItem = null;
+      npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // eating fills it
       // Efficient: top up water on the same trip if it's getting
       // low; if thirst is decent, get back to work.
       npc.state = npc.water <= 7 ? "toWater" : "returning";
@@ -1516,6 +1571,9 @@ function npcNeedLabel(npc) {
   if (npc.upsetTimer > 0) return "Upset! 😠";
   if (darkness() > 0.4 && effectiveSight(npc) < 4.5 && !campfire &&
       npc.state !== "sleeping") return "Too dark!";
+  if (npc.justPooped > 0) return "💩";
+  if (npc.state === "toBathroom" || npc.state === "relieving") return "Bathroom!";
+  if (npc.bathroom >= 7.5) return "Bathroom!";
   if (npc.energy <= 1 && npc.state !== "sleeping") return "Tired";
   const bang = (v) => v <= CRITICAL_THRESHOLD ? "!!" : "!";
   if (npc.state === "toWater" || npc.state === "drinking") return "Water" + bang(npc.water);
@@ -1773,6 +1831,25 @@ function drawCampfire(w, h) {
   ctx.fill();
 }
 
+// Poops left on the ground after relief. They fade after 2 days.
+const poops = [];
+
+function drawPoops(w, h) {
+  for (const p of poops) {
+    const x = p.x * w, y = p.y * h;
+    ctx.fillStyle = "#6b4423";
+    ctx.beginPath();
+    ctx.ellipse(x, y, 9, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x, y - 5, 6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x + 1, y - 9, 3.5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -1808,6 +1885,7 @@ function draw() {
   }
 
   // Hut and campfire.
+  drawPoops(w, h);
   drawHut(w, h);
   drawCampfire(w, h);
 
@@ -1887,7 +1965,7 @@ resize();
 requestAnimationFrame(tick);
 
 // Debug hook for probes.
-window.__world = { npcs, grass, river, crops, mushrooms, trees, FIELD, cellBlocked,
+window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, cellBlocked,
                    get hut() { return hut; },
                    get campfire() { return campfire; },
                    get minutes() { return gameMinutes; },
