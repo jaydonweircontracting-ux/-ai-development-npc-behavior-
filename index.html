@@ -35,19 +35,26 @@ const WORLD = {
 };
 
 const npcs = [
-  { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff",
+  { x: 0.5, y: 0.5, homeX: 0.5, homeY: 0.5, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
-    water: 10, maxWater: 10 },
+    water: 10, maxWater: 10,
+    state: "idle", drinkTimer: 0 },
 ];
 
 // A single line of water for a river, running across the world.
 // y is a fraction of screen height; the line wobbles a bit.
+// The river carries the water element: NPCs can drink from it.
 const river = {
   y: 0.68,
   width: 30,
   color: "#2f7fe0",
+  element: "water",
 };
+
+function riverYAt(xPx, h) {
+  return river.y * h + Math.sin(xPx / 90) * 10 + Math.sin(xPx / 37) * 4;
+}
 
 // Shitty trees, scattered around. Positions are fractions of the
 // screen so they stay put when the window changes size. Seeded so
@@ -225,10 +232,9 @@ function resize() {
 }
 
 function drawRiver(w, h) {
-  const baseY = river.y * h;
   ctx.beginPath();
   for (let x = 0; x <= w; x += 8) {
-    const y = baseY + Math.sin(x / 90) * 10 + Math.sin(x / 37) * 4;
+    const y = riverYAt(x, h);
     if (x === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
@@ -377,6 +383,61 @@ function drawLighting(w, h) {
   ctx.fillRect(0, 0, w, h);
 }
 
+// NPC behaviour. When water drops to about 5, the need for water
+// triggers: head for the stream, drink from the river, come back.
+// Food at about 5 triggers the need too, but there is no food
+// source in the world yet.
+const NEED_THRESHOLD = 5;
+const WALK_SPEED = 55;   // pixels per real second
+
+function moveToward(npc, tx, ty, dt, w, h) {
+  const dx = (tx - npc.x) * w;
+  const dy = (ty - npc.y) * h;
+  const dist = Math.hypot(dx, dy);
+  const step = WALK_SPEED * dt;
+  if (dist <= step) {
+    npc.x = tx;
+    npc.y = ty;
+    return true;
+  }
+  npc.x += (dx / dist) * step / w;
+  npc.y += (dy / dist) * step / h;
+  return false;
+}
+
+function updateNpc(npc, dt, w, h) {
+  if (npc.dead) return;
+  if (npc.state === "idle") {
+    if (npc.water <= NEED_THRESHOLD) npc.state = "toWater";
+  } else if (npc.state === "toWater") {
+    // Stand at the bank, dot touching the water.
+    const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - npc.radius + 4) / h;
+    if (moveToward(npc, npc.x, bankY, dt, w, h)) {
+      npc.state = "drinking";
+      npc.drinkTimer = 2;
+    }
+  } else if (npc.state === "drinking") {
+    // Interact with the river: consume its water element.
+    if (river.element === "water") {
+      npc.water = Math.min(npc.maxWater, npc.water + dt * 5);
+    }
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) npc.state = "returning";
+  } else if (npc.state === "returning") {
+    if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
+      npc.state = "idle";
+    }
+  }
+}
+
+function npcNeedLabel(npc) {
+  if (npc.dead) return null;
+  if (npc.state === "toWater" || npc.state === "drinking") return "Water!";
+  if (npc.hunger <= NEED_THRESHOLD) return "Food!";
+  if (npc.water <= NEED_THRESHOLD) return "Water!";
+  return null;
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -414,6 +475,18 @@ function draw() {
     ctx.lineWidth = 2;
     ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
     ctx.stroke();
+    // Need label above the dot.
+    const label = npcNeedLabel(npc);
+    if (label) {
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 15px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+      ctx.shadowBlur = 3;
+      ctx.fillText(label, x, y - npc.radius - 4);
+      ctx.shadowBlur = 0;
+    }
   }
 
   // Day/night tint over the world, under the HUD.
@@ -428,11 +501,13 @@ function draw() {
 }
 
 function tick(now) {
-  const elapsedSeconds = (now - lastTick) / 1000;
+  const dt = Math.min(0.1, (now - lastTick) / 1000);
   lastTick = now;
-  const before = Math.floor(gameMinutes);
-  advanceTime(elapsedSeconds);   // 1 game minute per real second
-  if (Math.floor(gameMinutes) !== before) draw();
+  advanceTime(dt);   // 1 game minute per real second
+  for (const npc of npcs) {
+    updateNpc(npc, dt, window.innerWidth, window.innerHeight);
+  }
+  draw();
   requestAnimationFrame(tick);
 }
 
