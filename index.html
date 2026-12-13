@@ -611,7 +611,7 @@ function advanceTime(minutes) {
       } else {
       npc.pregnantUntil = gameMinutes + 9 * 1440;
       remember(npc, "I'm pregnant! ❤️");
-      think(npc, "I'm going to have a baby ❤️", true);
+      think(npc, "I'm going to have a baby ❤️");
       const partner = npcs.find(o => o.id === npc.partnerId);
       if (partner) remember(partner, `${npc.name} is pregnant with our child ❤️`);
       }
@@ -771,7 +771,7 @@ function advanceTime(minutes) {
         parent.griefUntil = gameMinutes + 30 * 1440;
         parent.lostChild = npc.name;
         remember(parent, `${npc.name} died. I failed my child`);
-        think(parent, `No... ${npc.name}... 😭`, true);
+        think(parent, `No... ${npc.name}... 😭`);
       }
     }
     npc.prevHunger = npc.hunger;
@@ -2939,7 +2939,7 @@ function discover(npc, key, text, gain) {
       other.discoveries.push(key);
       other.intelligence = Math.min(1000, other.intelligence + Math.round(gain / 2));
       remember(other, `Saw ${npc.name} discover: ${text}`);
-      think(other, `So that's how ${npc.name} does it`, true);
+      think(other, `So that's how ${npc.name} does it`);
     }
   }
   return true;
