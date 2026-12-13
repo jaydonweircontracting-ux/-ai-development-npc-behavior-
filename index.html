@@ -2748,6 +2748,12 @@ const NEED_THOUGHTS = {
 };
 
 function think(npc, text, conversation = false) {
+  // Babies don't think in fluent English: everything becomes
+  // gibberish (except crying).
+  if (npcAge(npc) < 4 && !text.includes("Waaah")) {
+    const baby = ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Goo goo gaga", "Babababa"];
+    text = baby[Math.floor(Math.random() * baby.length)];
+  }
   npc.thought = text;
   npc.thoughtUntil = gameMinutes + 3;
   npc.thoughtConversation = conversation;
