@@ -2735,6 +2735,12 @@ function updateNpc(npc, dt, w, h) {
       }
     }
   } else if (npc.state === "infant") {
+    // Baby sleeps at night like everyone, all bars same system.
+    const hour = (gameMinutes % 1440) / 60;
+    if ((hour >= 20 || hour < 6) && npc.hunger > 3 && npc.water > 3) {
+      npc.energy = Math.min(npc.energyCap, npc.energy + dt / 30);
+      return;
+    }
     // Crawling slowly in a small area around home.
     if (!npc.crawlTarget || Math.hypot(npc.crawlTarget.x - npc.x, npc.crawlTarget.y - npc.y) < 0.01) {
       npc.crawlTarget = { x: npc.homeX + (Math.random() - 0.5) * 0.08,
