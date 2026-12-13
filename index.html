@@ -2575,7 +2575,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "toFetchWater" || npc.state === "fetchingWater") return "Fetching baby water 🤲";
   if (npc.state === "toCare" || npc.state === "caring") return "Caring for baby";
   if (npc.state === "infant") return npc.hunger <= 5 ? "Hungry baby" : npc.water <= 5 ? "Thirsty baby" : "Baby";
-  if (npc.state === "toInspect" || npc.state === "inspecting") return "Inspecting 🔍";
+  if (npc.state === "toInspect" || npc.state === "inspecting") return "Inspecting 🤔🧐🔍";
   if (npc.state === "toTree") return "Curious";
   if (npc.state === "chopping") return "Chopping";
   if (npc.state === "craftingWood") return npc.craftItem === "sticks" ? "Crafting sticks" : "Crafting planks";
