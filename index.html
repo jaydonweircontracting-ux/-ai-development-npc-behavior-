@@ -2737,7 +2737,8 @@ function updateNpc(npc, dt, w, h) {
   } else if (npc.state === "infant") {
     // Baby sleeps at night like everyone, all bars same system.
     const hour = (gameMinutes % 1440) / 60;
-    if ((hour >= 20 || hour < 6) && npc.hunger > 3 && npc.water > 3) {
+    npc.energy = Math.max(0, npc.energy - dt / 90);   // babies tire quicker
+    if ((hour >= 18 || hour < 7 || npc.energy <= 2) && npc.hunger > 3 && npc.water > 3) {
       npc.energy = Math.min(npc.energyCap, npc.energy + dt / 30);
       return;
     }
