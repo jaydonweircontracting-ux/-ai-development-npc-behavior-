@@ -2751,7 +2751,12 @@ function think(npc, text, conversation = false) {
   // Babies don't think in fluent English: everything becomes
   // gibberish (except crying).
   if (npcAge(npc) < 4 && !text.includes("Waaah")) {
-    const baby = ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Goo goo gaga", "Babababa"];
+    // Only basics: food, water, shit, mad, attention, gibberish.
+    const baby = npc.hunger <= 5 ? ["Food!", "Hungry!", "Goo... food"]
+      : npc.water <= 5 ? ["Water!", "Thirsty!", "Gaga water"]
+      : npc.bathroom >= 7 ? ["Shit!", "Poop!", "Wet!"]
+      : npc.feeling <= 3 ? ["Mad!", "😠 Goo!", "No!"]
+      : ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Attention!", "Play!", "Look!"];
     text = baby[Math.floor(Math.random() * baby.length)];
   }
   npc.thought = text;
