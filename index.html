@@ -1201,8 +1201,8 @@ const lightKeyframes = [
   [0,    10, 16, 60, 0.55],    // night
   [4.5,  10, 16, 60, 0.55],
   [6,    60, 40, 90, 0.35],    // pre-dawn
-  [7,    255, 140, 60, 0.22],  // sunrise
-  [8.5,  255, 190, 110, 0.10], // morning
+  [7,    255, 140, 60, 0.10],  // sunrise
+  [8.5,  255, 190, 110, 0.04], // morning
   [10,   0, 0, 0, 0],          // daylight
   [16,   0, 0, 0, 0],
   [17.5, 255, 170, 80, 0.12],  // evening
@@ -1229,7 +1229,7 @@ function drawLighting(w, h) {
   const alpha = a[4] + (b[4] - a[4]) * t;
   if (alpha <= 0.001) return;
   ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
-  ctx.fillRect(0, 0, w * 10, h * 10);
+  ctx.fillRect(0, 0, w, h);
 }
 
 // NPC behaviour. Needs trigger at about 5: water sends him to the
