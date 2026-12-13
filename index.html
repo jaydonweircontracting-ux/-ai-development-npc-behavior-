@@ -474,6 +474,8 @@ const NEED_THRESHOLD = 5;
 const CRITICAL_THRESHOLD = 2;
 const WALK_SPEED = 55;   // pixels per real second
 const FOOD_PER_TUFT = 4;
+const SEED_TARGET = 16;            // seeds to stockpile for the field
+const MUSHROOM_STORE_TARGET = 8;   // mushrooms to keep stored
 
 function moveToward(npc, tx, ty, dt, w, h) {
   const dx = (tx - npc.x) * w;
@@ -563,8 +565,9 @@ function updateNpc(npc, dt, w, h) {
       startNeed(npc, need);
     } else if (npc.state === "idle" || npc.state === "returning") {
       // Manage the situation and slowly improve it: harvest ripe
-      // wheat, craft stored bread, plant seeds, forage mushrooms
-      // to store for later.
+      // wheat, craft stored bread, plant seeds, collect more seeds
+      // for the field, forage mushrooms to store for later. There
+      // is almost always useful work; waiting is the last resort.
       if (npc.knowledge.farmWheat && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
         npc.state = "toHarvest";
         npc.targetCrop = null;
@@ -574,8 +577,11 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell()) {
         npc.state = "toPlant";
         npc.targetCell = null;
+      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < SEED_TARGET && grass.length > 0) {
+        npc.state = "toSeed";
+        npc.targetTuft = null;
       } else if (npc.knowledge.forageMushrooms && npc.knowledge.storeFood &&
-                 npc.inventory.mushroom < 3 && mushrooms.length > 0) {
+                 npc.inventory.mushroom < MUSHROOM_STORE_TARGET && mushrooms.length > 0) {
         npc.state = "toMushroom";
         npc.targetMushroom = null;
       }
@@ -666,6 +672,38 @@ function updateNpc(npc, dt, w, h) {
       npc.targetCrop = null;
       npc.state = crops.some(c => cropAgeDays(c) >= GROW_DAYS) ? "toHarvest" : "returning";
     }
+  } else if (npc.state === "toSeed") {
+    // Collect grass seeds tuft to tuft, chaining without trips home.
+    if (!npc.targetTuft || !grass.includes(npc.targetTuft)) {
+      npc.targetTuft = nearestTuft(npc, w, h);
+    }
+    if (!npc.targetTuft) {
+      npc.state = "returning";
+    } else if (moveToward(npc, npc.targetTuft.x, npc.targetTuft.y, dt, w, h)) {
+      npc.state = "gatheringSeed";
+      npc.drinkTimer = 0.8;
+    }
+  } else if (npc.state === "gatheringSeed") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      const i = grass.indexOf(npc.targetTuft);
+      if (i >= 0) grass.splice(i, 1);
+      npc.targetTuft = null;
+      npc.inventory.grassSeed += 1;
+      // Collect multiple seeds first, then plant them all in one
+      // trip. Gather until he can fill the field (or the stockpile
+      // is full), chaining tuft to tuft without going home.
+      const empty = emptyCellCount();
+      const want = empty > 0 ? Math.min(SEED_TARGET, empty) : SEED_TARGET;
+      if (npc.inventory.grassSeed < want && grass.length > 0) {
+        npc.state = "toSeed";
+      } else if (empty > 0) {
+        npc.state = "toPlant";
+        npc.targetCell = null;
+      } else {
+        npc.state = "returning";
+      }
+    }
   } else if (npc.state === "eatingStored") {
     npc.drinkTimer -= dt;
     if (npc.drinkTimer <= 0) {
@@ -689,7 +727,13 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.wheat -= 2;
         npc.inventory.bread += 1;
       }
-      npc.state = "returning";
+      // Keep crafting in a batch while wheat lasts.
+      if (npc.inventory.wheat >= 2) {
+        npc.state = "crafting";
+        npc.drinkTimer = 2;
+      } else {
+        npc.state = "returning";
+      }
     }
   } else if (npc.state === "toMushroom") {
     if (!npc.targetMushroom || !mushrooms.includes(npc.targetMushroom)) {
@@ -715,7 +759,9 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.mushroom += 1;   // stored for later
       }
       npc.targetMushroom = null;
-      npc.state = "returning";
+      // Keep foraging in a batch until the store is full.
+      npc.state = (npc.inventory.mushroom < MUSHROOM_STORE_TARGET && mushrooms.length > 0)
+        ? "toMushroom" : "returning";
     }
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
@@ -734,6 +780,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "toPlant" || npc.state === "planting") return "Planting";
   if (npc.state === "toHarvest" || npc.state === "harvesting") return "Harvesting";
   if (npc.state === "toMushroom" || npc.state === "picking") return "Foraging";
+  if (npc.state === "toSeed" || npc.state === "gatheringSeed") return "Collecting seeds";
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
@@ -764,6 +811,10 @@ function emptyCell() {
     }
   }
   return null;
+}
+
+function emptyCellCount() {
+  return FIELD.cols * FIELD.rows - crops.length;
 }
 
 function drawCrops(w, h) {
