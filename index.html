@@ -39,7 +39,8 @@ const npcs = [
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
-    state: "idle", drinkTimer: 0 },
+    state: "idle", drinkTimer: 0,
+    inventory: { grassSeed: 0, wheat: 0 } },
 ];
 
 // A single line of water for a river, running across the world.
@@ -360,6 +361,15 @@ function drawBars() {
   drawBar(12, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
   drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
   drawBar(68, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
+  // Inventory under the bars.
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+  ctx.shadowBlur = 3;
+  ctx.fillText(`Seeds: ${npc.inventory.grassSeed}   Wheat: ${npc.inventory.wheat}`, 12, 104);
+  ctx.shadowBlur = 0;
 }
 
 // Day/night lighting: a tint over the world that follows the clock.
@@ -466,9 +476,20 @@ function updateNpc(npc, dt, w, h) {
   const doingFood = npc.state === "toFood" || npc.state === "eating";
   if (critical === "water" && !doingWater) startNeed(npc, "water");
   else if (critical === "food" && !doingFood) startNeed(npc, "food");
-  else if (!critical && (npc.state === "idle" || npc.state === "returning")) {
+  else if (!critical && !doingWater && !doingFood) {
+    // Normal needs interrupt farming; farming fills idle time.
     const need = normalNeed(npc);
-    if (need) startNeed(npc, need);
+    if (need) {
+      startNeed(npc, need);
+    } else if (npc.state === "idle" || npc.state === "returning") {
+      if (crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
+        npc.state = "toHarvest";
+        npc.targetCrop = null;
+      } else if (npc.inventory.grassSeed > 0 && emptyCell()) {
+        npc.state = "toPlant";
+        npc.targetCell = null;
+      }
+    }
   }
 
   if (npc.state === "toWater") {
@@ -498,12 +519,62 @@ function updateNpc(npc, dt, w, h) {
   } else if (npc.state === "eating") {
     npc.drinkTimer -= dt;
     if (npc.drinkTimer <= 0) {
-      // Interact with the grass: eat it, the tuft disappears.
+      // Interact with the grass: eat it, the tuft disappears,
+      // and he gets a grass seed for his inventory.
       const i = grass.indexOf(npc.targetTuft);
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
       npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT);
+      npc.inventory.grassSeed += 1;
       npc.state = npc.hunger <= NEED_THRESHOLD ? "toFood" : "returning";
+    }
+  } else if (npc.state === "toPlant") {
+    if (!npc.targetCell) npc.targetCell = emptyCell();
+    if (!npc.targetCell || npc.inventory.grassSeed <= 0) {
+      npc.state = "returning";
+    } else {
+      const pos = cellPos(npc.targetCell.col, npc.targetCell.row, w, h);
+      if (moveToward(npc, pos.x, pos.y, dt, w, h)) {
+        npc.state = "planting";
+        npc.drinkTimer = 0.8;
+      }
+    }
+  } else if (npc.state === "planting") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      // Place one grass seed in this square.
+      if (npc.inventory.grassSeed > 0 && npc.targetCell &&
+          !crops.some(c => c.col === npc.targetCell.col && c.row === npc.targetCell.row)) {
+        npc.inventory.grassSeed -= 1;
+        crops.push({ col: npc.targetCell.col, row: npc.targetCell.row, plantedAt: gameMinutes });
+      }
+      npc.targetCell = null;
+      npc.state = (npc.inventory.grassSeed > 0 && emptyCell()) ? "toPlant" : "returning";
+    }
+  } else if (npc.state === "toHarvest") {
+    if (!npc.targetCrop || !crops.includes(npc.targetCrop)) {
+      npc.targetCrop = crops.find(c => cropAgeDays(c) >= GROW_DAYS) || null;
+    }
+    if (!npc.targetCrop) {
+      npc.state = "returning";
+    } else {
+      const pos = cellPos(npc.targetCrop.col, npc.targetCrop.row, w, h);
+      if (moveToward(npc, pos.x, pos.y, dt, w, h)) {
+        npc.state = "harvesting";
+        npc.drinkTimer = 0.8;
+      }
+    }
+  } else if (npc.state === "harvesting") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      // Interact with the wheat: get wheat, the crop disappears.
+      const i = crops.indexOf(npc.targetCrop);
+      if (i >= 0) {
+        crops.splice(i, 1);
+        npc.inventory.wheat += 1;
+      }
+      npc.targetCrop = null;
+      npc.state = crops.some(c => cropAgeDays(c) >= GROW_DAYS) ? "toHarvest" : "returning";
     }
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
@@ -520,6 +591,66 @@ function npcNeedLabel(npc) {
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
+}
+
+// Farming. Grass seed is planted in single squares, in a 4x4 clump
+// field beside home for convenient harvesting. A square is a brown
+// patch with a green sprout; after 2 days it is yellow wheat,
+// ready to harvest. Harvesting gives wheat and the square is gone.
+const FIELD = { cols: 4, rows: 4, cell: 24, pitch: 26, centerX: 0.26, centerY: 0.58 };
+const GROW_DAYS = 2;
+const crops = [];   // { col, row, plantedAt }
+
+function cellPos(col, row, w, h) {
+  const fx = FIELD.centerX * w + (col - (FIELD.cols - 1) / 2) * FIELD.pitch;
+  const fy = FIELD.centerY * h + (row - (FIELD.rows - 1) / 2) * FIELD.pitch;
+  return { x: fx / w, y: fy / h };
+}
+
+function cropAgeDays(crop) {
+  return (gameMinutes - crop.plantedAt) / (24 * 60);
+}
+
+function emptyCell() {
+  for (let row = 0; row < FIELD.rows; row++) {
+    for (let col = 0; col < FIELD.cols; col++) {
+      if (!crops.some(c => c.col === col && c.row === row)) return { col, row };
+    }
+  }
+  return null;
+}
+
+function drawCrops(w, h) {
+  for (const crop of crops) {
+    const pos = cellPos(crop.col, crop.row, w, h);
+    const x = pos.x * w, y = pos.y * h;
+    const s = FIELD.cell;
+    // Brown patch.
+    ctx.fillStyle = "#7a5230";
+    ctx.beginPath();
+    ctx.roundRect(x - s / 2, y - s / 2, s, s, 3);
+    ctx.fill();
+    const age = cropAgeDays(crop);
+    const mature = age >= GROW_DAYS;
+    const growth = Math.min(1, age / GROW_DAYS);
+    // Stalks: green sprout growing taller, yellow wheat when mature.
+    ctx.strokeStyle = mature ? "#e8c832" : "#3fae4a";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    const stalkH = 5 + growth * 11;
+    for (const dx of [-6, 0, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y + s / 2 - 3);
+      ctx.lineTo(x + dx, y + s / 2 - 3 - stalkH);
+      ctx.stroke();
+      if (mature) {
+        ctx.fillStyle = "#f2d24b";
+        ctx.beginPath();
+        ctx.ellipse(x + dx, y + s / 2 - 6 - stalkH, 3, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
 }
 
 function draw() {
@@ -542,6 +673,9 @@ function draw() {
   for (const rock of rocks) {
     drawRock(rock.x * w, rock.y * h, rock.scale, rock.seed);
   }
+
+  // Crop field.
+  drawCrops(w, h);
 
   // Trees.
   for (const tree of trees) {
@@ -601,7 +735,7 @@ resize();
 requestAnimationFrame(tick);
 
 // Debug hook for probes.
-window.__world = { npcs, grass, river };
+window.__world = { npcs, grass, river, crops };
 </script>
 </body>
 </html>
