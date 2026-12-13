@@ -3268,7 +3268,7 @@ function injuryRoll(npc, chance, what) {
 
 // World is 10x10 chunks: positions span 0..10, camera follows
 // the selected NPC (or the first) across the big world.
-let camX = 0, camY = 0, camZoom = 1, camFree = false;
+let camX = 0, camY = 0, camZoom = 1, camFree = true;
 let camTX = 0, camTY = 0, camTZoom = 1;
 function draw() {
   const w = window.innerWidth;
