@@ -1370,6 +1370,24 @@ function updateNpc(npc, dt, w, h) {
     }
     return;
   }
+  // Exhaustion collapse: days without proper sleep and deeply
+  // negative energy -> out cold for a full day, cannot move,
+  // and regains no energy during the collapse.
+  if (npc.energy <= -5 && npc.state !== "collapsed") {
+    npc.state = "collapsed";
+    npc.collapseUntil = gameMinutes + 24 * 60;
+    think(npc, "Can't... stay awake...");
+    remember(npc, "Collapsed from exhaustion");
+  }
+  if (npc.state === "collapsed") {
+    if (gameMinutes >= npc.collapseUntil) {
+      npc.state = "idle";
+      npc.energy = 2;
+      npc.energyCap = 5;
+      think(npc, "What day is it?");
+    }
+    return;
+  }
   refreshKnowledge(npc);
   // Thought bubble when he changes tasks or a need bites.
   if (npc.state !== npc.lastThoughtState) {
@@ -2241,6 +2259,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "toSeed" || npc.state === "gatheringSeed") return "Collecting seeds";
   if (npc.state === "wandering" && npc.inventory.bread >= 6) return "Relaxing";
   if (npc.state === "toBed") return "Bedtime";
+  if (npc.state === "collapsed") return "Collapsed 😴";
   if (npc.state === "sleeping") return "Sleeping";
   if (npc.state === "toRest" || npc.state === "resting") return "Resting";
   if (npc.state === "takingBreak") return npc.fear >= 6 ? "Gathering courage" : "Thinking it over";
