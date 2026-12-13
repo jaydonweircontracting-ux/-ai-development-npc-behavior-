@@ -51,6 +51,7 @@ const npcs = [
     // others upset them. Feeling is their current mood, 1-10.
     personality: 1 + Math.floor(Math.random() * 10),
     feeling: 5,
+    sight: 1 + Math.floor(Math.random() * 10),   // eyesight 1-10
     insulation: 0,   // clothing will raise this and negate cold drain
     state: "idle", drinkTimer: 0,
     inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0, logs: 0, sticks: 0, planks: 0, stone: 0, flint: 0 },
@@ -211,6 +212,22 @@ function areaTemp() {
     }
   }
   return 18;
+}
+
+// How dark it is, 0 (day) to 1 (deep night), from the clock.
+function darkness() {
+  const hour = (gameMinutes % (24 * 60)) / 60;
+  if (hour >= 7 && hour < 18) return 0;
+  if (hour >= 18 && hour < 21) return (hour - 18) / 3 * 0.8;
+  if (hour >= 21 || hour < 5) return 1;
+  return 1 - (hour - 5) / 2;   // dawn 5-7
+}
+
+// Effective sight: eyesight cut by darkness, restored near fire.
+function effectiveSight(npc) {
+  let sight = npc.sight * (1 - darkness() * 0.75);
+  if (nearFire(npc)) sight = Math.max(sight, npc.sight * 0.9);
+  return Math.max(1, Math.min(10, sight));
 }
 
 function tempWord(temp) {
@@ -596,6 +613,8 @@ function drawBars() {
   drawBar(96, npc.warmth, npc.maxWarmth, "#ff6fa5", "Warmth"); // warmth, pink
   drawBar(124, npc.feeling, 10, "#b565d8", "Feeling");         // mood 1-10, purple
   drawBar(152, npc.intelligence, 10, "#f2c531", "Intelligence"); // smarts 1-10, gold
+  drawBar(180, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
+  drawBar(208, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 1-10, white
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -607,11 +626,11 @@ function drawBars() {
     `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 188);
+    12, 244);
   ctx.fillText(
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 208);
+    12, 264);
   ctx.shadowBlur = 0;
 }
 
@@ -1010,6 +1029,10 @@ function updateNpc(npc, dt, w, h) {
                  mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
         npc.state = "toMushroom";
         npc.targetMushroom = null;
+      } else if (darkness() > 0.4 && effectiveSight(npc) < 4.5 && !campfire &&
+                 fireTask(npc, w, h)) {
+        // Too dark to see: making fire to see better jumps the
+        // queue, ahead of house and stockpiling.
       } else if (npc.focus === "builder" && houseTask(npc, w, h)) {
         // Builder personality: house before fire.
       } else if (!campfire && fireTask(npc, w, h)) {
@@ -1064,7 +1087,7 @@ function updateNpc(npc, dt, w, h) {
     if (river.element === "water") {
       npc.water = Math.min(npc.maxWater, npc.water + dt * 5);
     }
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // Efficient: already out for water, so top up food too if
       // it's getting low, instead of a separate trip later. If
@@ -1086,7 +1109,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 1.5;
     }
   } else if (npc.state === "eating") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // Interact with the grass: eat it, the tuft disappears,
       // and he gets a grass seed for his inventory.
@@ -1115,7 +1138,7 @@ function updateNpc(npc, dt, w, h) {
       }
     }
   } else if (npc.state === "planting") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // Place one grass seed in this square.
       if (npc.inventory.grassSeed > 0 && npc.targetCell &&
@@ -1148,7 +1171,7 @@ function updateNpc(npc, dt, w, h) {
       }
     }
   } else if (npc.state === "harvesting") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // Interact with the wheat: get wheat, the crop disappears.
       const i = crops.indexOf(npc.targetCrop);
@@ -1171,7 +1194,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 0.8;
     }
   } else if (npc.state === "gatheringSeed") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       const i = grass.indexOf(npc.targetTuft);
       if (i >= 0) grass.splice(i, 1);
@@ -1192,7 +1215,7 @@ function updateNpc(npc, dt, w, h) {
       }
     }
   } else if (npc.state === "eatingStored") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       if (npc.eatItem === "bread" && npc.inventory.bread > 0) {
         // Bread: full hunger, and it drains slower afterwards.
@@ -1210,7 +1233,7 @@ function updateNpc(npc, dt, w, h) {
     }
   } else if (npc.state === "crafting") {
     // Craft bread on the fly: 2 wheat becomes 1 bread, stored.
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       if (npc.inventory.wheat >= 2) {
         npc.inventory.wheat -= 2;
@@ -1241,7 +1264,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 0.8;
     }
   } else if (npc.state === "picking") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       const i = mushrooms.indexOf(npc.targetMushroom);
       if (i >= 0) {
@@ -1272,7 +1295,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 3;
     }
   } else if (npc.state === "mining") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // The stone disappears; he gets stone, and rarely flint.
       const i = rocks.indexOf(npc.targetRock);
@@ -1285,7 +1308,7 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "returning";
     }
   } else if (npc.state === "discoveringFire") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // Flint and sticks: a chance to discover fire.
       if (Math.random() < 0.05 + npc.intelligence * 0.09) {
@@ -1303,7 +1326,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 5;
     }
   } else if (npc.state === "buildingFire") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       if (npc.inventory.stone >= 3 && npc.inventory.sticks >= 2 && npc.buildSite) {
         npc.inventory.stone -= 3;
@@ -1341,7 +1364,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 3;
     }
   } else if (npc.state === "chopping") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       // The tree disappears; he gets 4 logs.
       const i = trees.indexOf(npc.targetTree);
@@ -1353,7 +1376,7 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "returning";
     }
   } else if (npc.state === "craftingWood") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       if (npc.inventory.logs > 0) {
         npc.inventory.logs -= 1;
@@ -1372,7 +1395,7 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer = 10;
     }
   } else if (npc.state === "building") {
-    npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       if (npc.inventory.logs >= HUT_LOG_COST && npc.buildSite) {
         npc.inventory.logs -= HUT_LOG_COST;
@@ -1419,7 +1442,7 @@ function updateNpc(npc, dt, w, h) {
     // Relaxed: stroll around home, pause, stroll again. Needs and
     // real work interrupt this in the decision above.
     if (npc.drinkTimer > 0) {
-      npc.drinkTimer -= dt * (0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02);
+      npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     } else {
       if (!npc.wanderTarget) {
         npc.wanderTarget = {
@@ -1451,6 +1474,8 @@ function updateNpc(npc, dt, w, h) {
 function npcNeedLabel(npc) {
   if (npc.dead) return null;
   if (npc.upsetTimer > 0) return "Upset! 😠";
+  if (darkness() > 0.4 && effectiveSight(npc) < 4.5 && !campfire &&
+      npc.state !== "sleeping") return "Too dark!";
   const bang = (v) => v <= CRITICAL_THRESHOLD ? "!!" : "!";
   if (npc.state === "toWater" || npc.state === "drinking") return "Water" + bang(npc.water);
   if (npc.state === "toFood" || npc.state === "eating") return "Food" + bang(npc.hunger);
@@ -1825,7 +1850,8 @@ window.__world = { npcs, grass, river, crops, mushrooms, trees, FIELD, cellBlock
                    get hut() { return hut; },
                    get campfire() { return campfire; },
                    get minutes() { return gameMinutes; },
-                   get ffQueue() { return ffQueue; } };
+                   get ffQueue() { return ffQueue; },
+                   darkness, effectiveSight };
 </script>
 </body>
 </html>
