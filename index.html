@@ -585,11 +585,15 @@ function advanceTime(minutes) {
       think(npc, `Welcome to the world, ${baby.name} ❤️`, true);
       npcs.push(baby);
     }
-    if (npcAge(npc) < 13 && npc.parentId) {
+    if (npcAge(npc) < 13 && npc.parentId && npcAge(npc) >= 2) {
+      // Babies can't learn to talk yet. Toddlers get basics,
+      // children get simple speech, fluency comes with age.
+      const cap = npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100;
       const par = npcs.find(o => o.id === npc.parentId);
-      if (par) npc.language = Math.min(par.language || 0,
+      if (par) npc.language = Math.min(cap, par.language || 0,
         (npc.language || 0) + minutes / 1440 * 2);
     }
+    if (npcAge(npc) < 2) npc.language = 0;
     npc.ageDays = (npc.ageDays || 0) + minutes / 1440;
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
@@ -2904,7 +2908,7 @@ function think(npc, text, conversation = false) {
     } else if (npc.language < 50) {
       text = text.split(" ").slice(0, 3).join(" ") + "...";
     }
-    npc.language = Math.min(100, npc.language + 1.5);
+    npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 1.5);
   }
   npc.thought = text;
   npc.thoughtUntil = gameMinutes + 3;
