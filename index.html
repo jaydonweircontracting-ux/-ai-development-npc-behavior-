@@ -3117,8 +3117,9 @@ function think(npc, text, conversation = false) {
     text = baby[Math.floor(Math.random() * baby.length)];
   }
   if (!conversation && npcAge(npc) >= 4 && (npc.language || 0) < 20 &&
-      !text.startsWith("💡")) {
-    // Internal thoughts are caveman too until words are learned.
+      npc.state !== "inspecting" && !text.startsWith("💡")) {
+    // Internal thoughts are caveman until words are learned.
+    // Inspection thoughts stay fluent so you can follow learning.
     const grunt = ["Hrmph...", "Unga?", "Ooh!", "Bonga...", "Hmm unga", "Grr"];
     text = grunt[Math.floor(Math.random() * grunt.length)];
   }
@@ -3291,8 +3292,8 @@ function draw() {
       const tw = ctx.measureText(npc.thought).width + 18;
       const bx = Math.max(6, Math.min(w - tw - 6, x - tw / 2));
       const by = y - npc.radius - 52;
-      const learning = npc.thought.startsWith("💡") || npc.state === "inspecting" || npc.justLearned > 0;
-      ctx.fillStyle = npc.thought.startsWith("💡") ? "rgba(30,160,60,0.95)" : learning ? "rgba(220,40,40,0.95)" :
+      const learning = npc.thought.startsWith("💡");
+      ctx.fillStyle = learning ? "rgba(30,160,60,0.95)" :
         npc.thoughtConversation ? "rgba(255,255,255,0.95)" : "rgba(255,235,120,0.95)";
       ctx.beginPath();
       ctx.roundRect(bx, by, tw, 24, 10);
