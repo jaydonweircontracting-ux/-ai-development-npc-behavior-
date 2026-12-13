@@ -54,6 +54,8 @@ const npcs = [
     sight: 1 + Math.floor(Math.random() * 10),   // eyesight 1-10
     energy: 10, maxEnergy: 10, energyCap: 10,
     bathroom: 0,   // 0 empty, 10 instant relief
+    bodyHealth: 10,   // body health / disease resistance, separate from HP
+    flu: false, coldExposure: 0, fluGoodMinutes: 0, recoveryBoostUntil: 0,
     insulation: 0,   // clothing will raise this and negate cold drain
     state: "idle", drinkTimer: 0,
     inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0, logs: 0, sticks: 0, planks: 0, stone: 0, flint: 0 },
@@ -456,6 +458,49 @@ function advanceTime(minutes) {
       npc.justPooped = 3;
     }
     if (npc.justPooped > 0) npc.justPooped -= minutes;
+    // Body health: poop nearby, low food/water and cold drag it
+    // down; clean, fed, warm conditions slowly restore it. Under
+    // 4 recovery is much slower. At 0 he takes HP damage.
+    let healthDelta = 0;
+    if (nearPoop(npc)) healthDelta -= 0.8;
+    if (npc.hunger < 4) healthDelta -= 0.3;
+    if (npc.water < 4) healthDelta -= 0.3;
+    if (npc.warmth < 2) healthDelta -= 0.3;
+    if (npc.flu) healthDelta -= 0.2;
+    if (healthDelta === 0 && npc.hunger >= 5 && npc.water >= 5 && npc.warmth >= 5) {
+      healthDelta = npc.bodyHealth < 4 ? 0.15 : 0.5;
+      if (npc.state === "resting" || npc.state === "sleeping") healthDelta *= 2;
+    }
+    npc.bodyHealth = Math.max(0, Math.min(10, npc.bodyHealth + healthDelta * minutes / 60));
+    if (npc.bodyHealth <= 0) {
+      npc.health = Math.max(1, npc.health - minutes / 120);
+    }
+    // Flu: long exposure to freezing warmth contracts it. Flu
+    // drains HP and body health and cuts food/water gains.
+    // Keeping body health at 6+ cures it (faster at 8+), then
+    // replenishment is boosted for a day.
+    if (npc.warmth <= 0) {
+      npc.coldExposure += minutes;
+      if (!npc.flu && npc.coldExposure > 180 && Math.random() < minutes / 45) {
+        npc.flu = true;
+        npc.fluGoodMinutes = 0;
+      }
+    } else if (npc.warmth > 5) {
+      npc.coldExposure = 0;
+    }
+    if (npc.flu) {
+      npc.health = Math.max(1, npc.health - minutes / 200);
+      if (npc.bodyHealth >= 6) {
+        npc.fluGoodMinutes += minutes * (npc.bodyHealth >= 8 ? 2 : 1);
+        if (npc.fluGoodMinutes >= 12 * 60) {
+          npc.flu = false;
+          npc.coldExposure = 0;
+          npc.recoveryBoostUntil = gameMinutes + 24 * 60;
+        }
+      } else {
+        npc.fluGoodMinutes = Math.max(0, npc.fluGoodMinutes - minutes);
+      }
+    }
     // Energy: full on waking, drains through the day, refills in
     // sleep up to the cap (lower if he stayed up too long).
     if (npc.state === "sleeping") {
@@ -648,6 +693,7 @@ function drawBars() {
   drawBar(208, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
   drawBar(236, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
   drawBar(264, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
+  drawBar(292, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -659,11 +705,11 @@ function drawBars() {
     `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 300);
+    12, 328);
   ctx.fillText(
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 320);
+    12, 348);
   ctx.shadowBlur = 0;
 }
 
@@ -1040,6 +1086,20 @@ function updateNpc(npc, dt, w, h) {
     } else if (npc.health <= 3) {
       // Fed and watered but still hurt: go home and rest to heal.
       npc.state = "toRest";
+    } else if ((npc.bodyHealth < 4 || npc.flu) && npc.hunger >= 8 && npc.water >= 8 &&
+               !isBedtime()) {
+      // Stay healthy: body health low or flu means rest and
+      // recover instead of working.
+      npc.state = "toRest";
+    } else if (nearPoop(npc) && npc.state === "idle") {
+      // Don't hang around poop: move away from it.
+      const p = poops[0];
+      npc.state = "wandering";
+      npc.wanderTarget = {
+        x: Math.max(0.05, Math.min(0.95, npc.x + (npc.x - p.x) * 3)),
+        y: Math.max(0.05, Math.min(0.6, npc.y + (npc.y - p.y) * 3)),
+      };
+      npc.drinkTimer = 0;
     } else if (isBedtime() || (npc.energy <= 1 && ((gameMinutes % 1440) / 60) >= 20)) {
       // 10 PM to 2 AM, or exhausted after 8 PM: stop work, go to
       // his starting position and sleep. Wake time is 8 hours
@@ -1167,7 +1227,7 @@ function updateNpc(npc, dt, w, h) {
   } else if (npc.state === "drinking") {
     // Interact with the river: consume its water element.
     if (river.element === "water") {
-      npc.water = Math.min(npc.maxWater, npc.water + dt * 5);
+      npc.water = Math.min(npc.maxWater, npc.water + dt * 5 * replenishment(npc));
     }
     npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
@@ -1199,7 +1259,7 @@ function updateNpc(npc, dt, w, h) {
       const i = grass.indexOf(npc.targetTuft);
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
-      npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT);
+      npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT * replenishment(npc));
       npc.bathroom = Math.min(10, npc.bathroom + 1.5);
       npc.inventory.grassSeed += 1;
       if (npc.hunger <= NEED_THRESHOLD) {
@@ -1306,11 +1366,11 @@ function updateNpc(npc, dt, w, h) {
       if (npc.eatItem === "bread" && npc.inventory.bread > 0) {
         // Bread: full hunger, and it drains slower afterwards.
         npc.inventory.bread -= 1;
-        npc.hunger = npc.maxHunger;
+        npc.hunger = Math.min(npc.maxHunger, npc.hunger + 10 * replenishment(npc));
         npc.wellFedUntil = gameMinutes + 12 * 60;
       } else if (npc.eatItem === "mushroom" && npc.inventory.mushroom > 0) {
         npc.inventory.mushroom -= 1;
-        npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3);
+        npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3 * replenishment(npc));
       }
       npc.eatItem = null;
       npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // eating fills it
@@ -1508,7 +1568,8 @@ function updateNpc(npc, dt, w, h) {
     // Rest at home (in the hut if built) until healed back up.
     // If food or water drops out of healing range, get up and
     // top up. Critical needs interrupt in the decision above.
-    if (npc.health >= 7 || npc.hunger < 8 || npc.water < 8) {
+    if ((npc.health >= 7 && npc.bodyHealth >= 6 && !npc.flu) ||
+        npc.hunger < 8 || npc.water < 8) {
       npc.insideHut = false;
       npc.state = "idle";
     }
@@ -1571,6 +1632,7 @@ function npcNeedLabel(npc) {
   if (npc.upsetTimer > 0) return "Upset! 😠";
   if (darkness() > 0.4 && effectiveSight(npc) < 4.5 && !campfire &&
       npc.state !== "sleeping") return "Too dark!";
+  if (npc.flu) return "Flu 🤒";
   if (npc.justPooped > 0) return "💩";
   if (npc.state === "toBathroom" || npc.state === "relieving") return "Bathroom!";
   if (npc.bathroom >= 7.5) return "Bathroom!";
@@ -1848,6 +1910,18 @@ function drawPoops(w, h) {
     ctx.ellipse(x + 1, y - 9, 3.5, 3, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+// How much eating/drinking restores: flu cuts it, recovering
+// from flu boosts it for a while.
+function replenishment(npc) {
+  if (npc.flu) return 0.6;
+  if (gameMinutes < npc.recoveryBoostUntil) return 1.25;
+  return 1;
+}
+
+function nearPoop(npc) {
+  return !npc.insideHut && poops.some(p => Math.hypot(npc.x - p.x, npc.y - p.y) < 0.045);
 }
 
 function draw() {
