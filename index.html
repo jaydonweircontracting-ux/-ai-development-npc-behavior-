@@ -51,6 +51,7 @@ const npcs = [
     // others upset them. Feeling is their current mood, 1-10.
     personality: 1 + Math.floor(Math.random() * 10),
     feeling: 5,
+    insulation: 0,   // clothing will raise this and negate cold drain
     state: "idle", drinkTimer: 0,
     inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0, logs: 0, sticks: 0, planks: 0, stone: 0, flint: 0 },
     // What this NPC knows how to do. Future NPCs can learn these.
@@ -196,8 +197,8 @@ function clockText() {
 // Area temperature follows the clock. Medium (about 18C) in the
 // day does not drain warmth; cold nights do.
 const tempKeyframes = [
-  [0, 2], [5, 2], [7, 7], [10, 16], [13, 18], [17, 18],
-  [19, 12], [21, 6], [22, 3], [24, 2],
+  [0, -2], [5, -2], [7, 4], [10, 14], [13, 18], [17, 18],
+  [19, 10], [21, 3], [22, 0], [24, -2],
 ];
 
 function areaTemp() {
@@ -376,14 +377,22 @@ function advanceTime(minutes) {
       const rate = npc.state === "resting" ? minutes / 30 : minutes / 60;
       npc.health = Math.min(npc.maxHealth, npc.health + rate);
     }
-    // Warmth: medium temperature doesn't drain it. Cold drains
-    // it; standing near the fire refills it; the hut shelters.
+    // Warmth rises and falls with the temperature. Below 8C it
+    // starts dropping, faster the colder it gets (5C, 1C, -1C).
+    // Above 12C it slowly recovers on its own. Clothing
+    // insulation (added later) raises the effective temperature
+    // and negates the drain. The fire refills it fast; the hut
+    // shelters from most of the drain.
+    const effTemp = temp + (npc.insulation || 0);
     if (nearFire(npc)) {
       npc.warmth = Math.min(npc.maxWarmth, npc.warmth + minutes / 10);
-    } else if (temp < 10) {
-      let drain = (10 - temp) / 10 * minutes / 60;
+    } else if (effTemp < 8) {
+      let drain = (8 - effTemp) * 0.15 * minutes / 60;
       if (npc.insideHut) drain /= 4;
       npc.warmth = Math.max(0, npc.warmth - drain);
+    } else if (effTemp > 12) {
+      npc.warmth = Math.min(npc.maxWarmth,
+        npc.warmth + (effTemp - 12) / 10 * minutes / 60);
     }
     // Freezing at 0 warmth: HP goes down like hunger, and 24
     // hours freezing is death.
