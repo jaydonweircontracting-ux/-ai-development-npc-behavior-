@@ -2899,6 +2899,12 @@ function think(npc, text, conversation = false) {
       : ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Attention!", "Play!", "Look!"];
     text = baby[Math.floor(Math.random() * baby.length)];
   }
+  if (!conversation && npcAge(npc) >= 4 && (npc.language || 0) < 20 &&
+      !text.startsWith("💡")) {
+    // Internal thoughts are caveman too until words are learned.
+    const grunt = ["Hrmph...", "Unga?", "Ooh!", "Bonga...", "Hmm unga", "Grr"];
+    text = grunt[Math.floor(Math.random() * grunt.length)];
+  }
   if (conversation && npcAge(npc) >= 4) {
     // Language is learned, not automatic: caveman grunts first,
     // then simple words, then fluent speech.
