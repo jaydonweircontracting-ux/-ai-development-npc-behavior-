@@ -1848,7 +1848,9 @@ function updateNpc(npc, dt, w, h) {
     }
   } else if (npc.state === "toFetchWater") {
     // Walk to the river, cup water in hands, carry it back.
-    const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - 6) / h;
+    const center = riverYAt(npc.x * w, h);
+    const bankY = (npc.y * h < center ? center - river.width / 2 - 6
+                                      : center + river.width / 2 + 6) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
       npc.state = "fetchingWater";
       npc.drinkTimer = 2;
@@ -3216,6 +3218,11 @@ function draw() {
     }
     // Need label above the dot (or over the hut roof).
     let label = npcNeedLabel(npc);
+    const nowMs = performance.now();
+    if (label !== npc.shownLabel) {
+      if (nowMs < (npc.labelUntil || 0)) label = npc.shownLabel;
+      else { npc.shownLabel = label; npc.labelUntil = nowMs + 1000; }
+    }
     if (label && npcAge(npc) < 18) label = `${ageStage(npc)} · ${label}`;
     const babyCrying = npcs.some(o => o.crying &&
       (o.parentId === npc.id || o.secondParentId === npc.id));
