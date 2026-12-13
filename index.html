@@ -174,16 +174,34 @@ function drawFastForward(w) {
 // Advance world time and drain needs. Food drains 1 per 3 game
 // hours, water 1 per 2 game hours. Neither goes below 0. While
 // food or water sits at 0, HP drains 1 per game hour, down to 1.
+// If 24 hours pass starving with no food or water increase, HP
+// hits 0 and the dot turns grey.
 function advanceTime(minutes) {
   gameMinutes += minutes;
   for (const npc of npcs) {
+    if (npc.dead) continue;
+    if (npc.hunger > (npc.prevHunger ?? npc.hunger) ||
+        npc.water > (npc.prevWater ?? npc.water)) {
+      npc.starveTimer = 0;   // ate or drank: the 24h clock resets
+    }
     const untilEmpty = Math.min(npc.hunger * 180, npc.water * 120);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / 180);
     npc.water = Math.max(0, npc.water - minutes / 120);
+    if (npc.hunger > 0 && npc.water > 0) {
+      npc.starveTimer = 0;
+    } else {
+      npc.starveTimer = (npc.starveTimer || 0) + starvingMinutes;
+    }
     if (starvingMinutes > 0) {
       npc.health = Math.max(1, npc.health - starvingMinutes / 60);
     }
+    if (npc.starveTimer >= 24 * 60) {
+      npc.health = 0;
+      npc.dead = true;
+    }
+    npc.prevHunger = npc.hunger;
+    npc.prevWater = npc.water;
   }
 }
 
@@ -385,16 +403,16 @@ function draw() {
     drawTree(tree.x * w, tree.y * h, tree.scale);
   }
 
-  // NPCs: blue dots.
+  // NPCs: blue dots, grey when dead.
   for (const npc of npcs) {
     const x = npc.x * w;
     const y = npc.y * h;
     ctx.beginPath();
     ctx.arc(x, y, npc.radius, 0, Math.PI * 2);
-    ctx.fillStyle = npc.color;
+    ctx.fillStyle = npc.dead ? "#8a8d91" : npc.color;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "#123a99";
+    ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
     ctx.stroke();
   }
 
