@@ -885,6 +885,23 @@ function advanceTime(minutes) {
           if (b.commLog.length > 40) b.commLog.shift();
           remember(a, `Talked with ${b.name}: "${pair[1]}"`);
           remember(b, `Talked with ${a.name}: "${pair[0]}"`);
+          // Conversations make plans and decisions both act on.
+          if (relAB >= 6 && Math.random() < 0.35) {
+            const plans = [
+              ["Plan: gather food together today", "food"],
+              ["Plan: build shelter together", "build"],
+              ["Plan: explore beyond the trees", "explore"],
+              ["Plan: store food for winter", "store"],
+            ];
+            const [planText, planKind] = plans[Math.floor(Math.random() * plans.length)];
+            setTimeout(() => think(a, planText, true), 4600);
+            setTimeout(() => think(b, "Agreed. Let's do it", true), 6000);
+            a.plan = planKind; b.plan = planKind;
+            a.planUntil = gameMinutes + 12 * 60;
+            b.planUntil = gameMinutes + 12 * 60;
+            remember(a, `Made a plan with ${b.name}: ${planText}`);
+            remember(b, `Made a plan with ${a.name}: ${planText}`);
+          }
         }, 3000);
       }
       // Conversation shares knowledge: each may teach the other
@@ -1788,6 +1805,16 @@ function updateNpc(npc, dt, w, h) {
                  fireTask(npc, w, h)) {
         // Too dark to see: making fire to see better jumps the
         // queue, ahead of house and stockpiling.
+      } else if (npc.plan && gameMinutes < npc.planUntil &&
+                 npc.plan === "build" && (houseTask(npc, w, h) || fireTask(npc, w, h))) {
+        // Agreed plan: build together.
+      } else if (npc.plan && gameMinutes < npc.planUntil &&
+                 (npc.plan === "food" || npc.plan === "store") &&
+                 npc.knowledge.forageMushrooms &&
+                 mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
+        // Agreed plan: gather/store food together.
+        npc.state = "toMushroom";
+        npc.targetMushroom = null;
       } else if (npc.focus === "builder" && houseTask(npc, w, h)) {
         // Builder personality: house before fire.
       } else if (!campfire && fireTask(npc, w, h)) {
