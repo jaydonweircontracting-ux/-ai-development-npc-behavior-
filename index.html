@@ -276,6 +276,11 @@ function advanceTime(minutes) {
     if (starvingMinutes > 0) {
       npc.health = Math.max(1, npc.health - starvingMinutes / 60);
     }
+    // Full food and water: health slowly heals back to full,
+    // 1 HP per game hour.
+    if (npc.hunger >= 8 && npc.water >= 8 && npc.health < npc.maxHealth) {
+      npc.health = Math.min(npc.maxHealth, npc.health + minutes / 60);
+    }
     if (npc.starveTimer >= 24 * 60) {
       npc.health = 0;
       npc.dead = true;
