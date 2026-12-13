@@ -93,10 +93,12 @@ function makeNpc(id, x, y, ageYears, gender) {
     wellFedUntil: 0 };
 }
 
+// Every run different: random ages, positions, traits, world seed.
+const runSeed = Math.floor(Math.random() * 100000);
 const npcs = [
-  makeNpc(1, 0.44, 0.5, 25, "Male"),   // adult, regular blue, male
-  makeNpc(2, 0.56, 0.5, 1),    // infant, light blue, needs care
-  makeNpc(3, 0.38, 0.42, 25, "Female"),   // adult woman, pink
+  makeNpc(1, 0.35 + Math.random() * 0.3, 0.4 + Math.random() * 0.2, 20 + Math.floor(Math.random() * 15), "Male"),
+  makeNpc(2, 0.45 + Math.random() * 0.2, 0.45 + Math.random() * 0.15, 1),
+  makeNpc(3, 0.3 + Math.random() * 0.35, 0.35 + Math.random() * 0.25, 20 + Math.floor(Math.random() * 15), "Female"),
 ];
 npcs[2].color = "#ff5fa2";
 
@@ -145,7 +147,7 @@ function seededRandom(seed) {
 
 const trees = [];
 {
-  const rand = seededRandom(1337);
+  const rand = seededRandom(1337 + Math.floor(Math.random()*9999));
   let guard = 0;
   while (trees.length < 1600 && guard++ < 50000) {
     const x = 0.05 + rand() * 9.9;
@@ -161,7 +163,7 @@ const trees = [];
 // A few rocks.
 const rocks = [];
 {
-  const rand = seededRandom(4242);
+  const rand = seededRandom(4242 + Math.floor(Math.random()*9999));
   let guard = 0;
   while (rocks.length < 300 && guard++ < 50000) {
     const x = 0.08 + rand() * 9.84;
@@ -178,7 +180,7 @@ const rocks = [];
 // stores it in inventory; eating one restores some hunger.
 const mushrooms = [];
 {
-  const rand = seededRandom(2024);
+  const rand = seededRandom(2024 + Math.floor(Math.random()*9999));
   let guard = 0;
   while (mushrooms.length < 1400 && guard++ < 100000) {
     const x = 0.05 + rand() * 9.9;
@@ -210,7 +212,7 @@ function drawMushroom(x, y, scale) {
 // Grass tufts scattered over the void.
 const grass = [];
 {
-  const rand = seededRandom(777);
+  const rand = seededRandom(777 + Math.floor(Math.random()*9999));
   let guard = 0;
   while (grass.length < 11000 && guard++ < 200000) {
     const x = rand() * 10;
