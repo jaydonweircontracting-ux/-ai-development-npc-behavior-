@@ -3135,7 +3135,14 @@ function think(npc, text, conversation = false) {
         : lower.includes("danger") || lower.includes("scared") || lower.includes("back off") ? "Oonga!! ⚠️"
         : lower.includes("love") || lower.includes("friend") || lower.includes("good") ? "Boonga ❤️"
         : ["Oonga boonga!", "Unga?", "Hrmph", "Ooh ooh!"][Math.floor(Math.random() * 4)];
-    } else if (npc.language < 50) {
+    } else if (npc.language < 35) {
+      // Broken English forming on its own: dropped articles,
+      // simple words, meaning clear. "Me go river. Get water."
+      text = text.split(".")[0]
+        .replace(/\b(the|a|an|is|are|am|to|of|it)\b/gi, "")
+        .replace(/\bI\b/g, "Me")
+        .replace(/\s+/g, " ").trim() + ".";
+    } else if (npc.language < 60) {
       // Simple but complete sentences, never cut mid-word.
       text = text.split(".")[0] + ".";
     }
