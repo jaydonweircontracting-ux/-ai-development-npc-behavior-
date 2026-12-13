@@ -963,6 +963,23 @@ function memoriesButtonRect(w, h) {
   return { x: w - 132, y: h - 52, w: 120, h: 40 };
 }
 
+let touchStart = null, pinchStart = null;
+canvas.addEventListener("touchstart", e => {
+  if (e.touches.length === 1) touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, camX, camY };
+  if (e.touches.length === 2) pinchStart = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), zoom: camZoom };
+}, { passive: true });
+canvas.addEventListener("touchmove", e => {
+  if (e.touches.length === 1 && touchStart) {
+    camFree = true;
+    camX = touchStart.camX - (e.touches[0].clientX - touchStart.x) / camZoom;
+    camY = touchStart.camY - (e.touches[0].clientY - touchStart.y) / camZoom;
+  }
+  if (e.touches.length === 2 && pinchStart) {
+    camFree = true;
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    camZoom = Math.max(0.15, Math.min(3, pinchStart.zoom * d / pinchStart.d));
+  }
+}, { passive: true });
 canvas.addEventListener("pointerdown", (e) => {
   const cb = closeBarsRect();
   if (showBars && e.clientX >= cb.x && e.clientX <= cb.x + cb.w &&
@@ -3236,18 +3253,19 @@ function injuryRoll(npc, chance, what) {
 
 // World is 10x10 chunks: positions span 0..10, camera follows
 // the selected NPC (or the first) across the big world.
-let camX = 0, camY = 0;
+let camX = 0, camY = 0, camZoom = 1, camFree = false;
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   const focus = npcs.find(n => n.id === selectedId) || npcs[0];
-  if (focus) {
+  if (focus && !camFree) {
     camX += (focus.x * w - w / 2 - camX) * 0.08;
     camY += (focus.y * h - h / 2 - camY) * 0.08;
     camX = Math.max(0, Math.min(9 * w, camX));
     camY = Math.max(0, Math.min(9 * h, camY));
   }
   ctx.save();
+  ctx.scale(camZoom, camZoom);
   ctx.translate(-camX, -camY);
 
   // Green void.
