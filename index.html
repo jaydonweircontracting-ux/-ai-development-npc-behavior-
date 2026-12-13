@@ -825,8 +825,17 @@ function advanceTime(minutes) {
         think(adult, pair[0], true);
         setTimeout(() => think(baby, pair[1], true), 1200);
       } else {
+        // Question, reply, then vice versa: a real exchange.
+        // Memories update from what they learn about each other.
         think(a, pair[0], true);
-        setTimeout(() => think(b, pair[1], true), 1200);
+        setTimeout(() => think(b, pair[1], true), 1400);
+        setTimeout(() => {
+          const follow = conversationLines(b, a, relAB);
+          think(b, follow[0], true);
+          setTimeout(() => think(a, follow[1], true), 1400);
+          remember(a, `Talked with ${b.name} about life`);
+          remember(b, `Talked with ${a.name} about life`);
+        }, 3000);
       }
       // Conversation shares knowledge: each may teach the other
       // a discovery they don't have yet.
@@ -874,8 +883,8 @@ function advanceTime(minutes) {
         think(a, `I love you, ${b.name} ❤️`, true);
         setTimeout(() => think(b, `I love you too ❤️`, true), 1200);
       }
-      a.talkCooldown = 30;
-      b.talkCooldown = 30;
+      a.talkCooldown = 90;
+      b.talkCooldown = 90;
     }
   }
 }
