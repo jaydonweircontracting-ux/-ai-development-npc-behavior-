@@ -490,6 +490,12 @@ function advanceTime(minutes) {
         npc.justLearned = 4;
       }
     }
+    // Standing still while tired regains energy mid-day, without
+    // going to bed: idle, pausing while wandering, or resting.
+    if (npc.state === "idle" || npc.state === "resting" ||
+        (npc.state === "wandering" && npc.drinkTimer > 0)) {
+      npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 120);
+    }
     // Bathroom slowly fills on its own too. At 10 it's instant
     // relief right where he stands, poop on the ground.
     npc.bathroom = Math.min(10, npc.bathroom + minutes / 400);
@@ -1432,7 +1438,7 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
       npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // drinking fills it
-      npc.energy -= 1;   // getting water costs 1 energy
+      npc.energy -= 0.5;   // getting water costs energy, drinking gives some back
       discover(npc, "water", "Found drinking water in the river", 10); learn(npc, 2);
       // Efficient: already out for water, so top up food too if
       // it's getting low, instead of a separate trip later. If
@@ -1462,6 +1468,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
       npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT * replenishment(npc));
+      npc.energy = Math.min(npc.energyCap, npc.energy + 0.5);
       npc.bathroom = Math.min(10, npc.bathroom + 1.5);
       npc.inventory.grassSeed += 1;
       discover(npc, "seeds", "Grass drops seeds when eaten", 15); learn(npc, 3);
@@ -1574,9 +1581,11 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.bread -= 1;
         npc.hunger = Math.min(npc.maxHunger, npc.hunger + 10 * replenishment(npc));
         npc.wellFedUntil = gameMinutes + 12 * 60;
+        npc.energy = Math.min(npc.energyCap, npc.energy + 1);   // food gives energy
       } else if (npc.eatItem === "mushroom" && npc.inventory.mushroom > 0) {
         npc.inventory.mushroom -= 1;
         npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3 * replenishment(npc));
+        npc.energy = Math.min(npc.energyCap, npc.energy + 0.5);
         // Mushrooms are risky food: sometimes sickness, flu, or
         // super rarely a poisoning that nearly kills him. He
         // learns from it and avoids them afterwards.
