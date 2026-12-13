@@ -1196,7 +1196,8 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   const step = speed * dt;
   // Movement drains energy: about an hour of walking per 1 energy.
   npc.energy -= Math.min(step, dist) / 3000;
-  if (dist <= step) {
+  if (dist <= Math.max(step, 7)) {
+    // Arrive cleanly instead of vibrating around the target.
     npc.x = tx;
     npc.y = ty;
     return true;
@@ -3134,8 +3135,13 @@ function draw() {
   // NPCs: blue dots, grey when dead. Inside the hut, the dot is
   // hidden and only the label shows over the roof.
   for (const npc of npcs) {
-    const x = npc.x * w;
-    const y = npc.y * h;
+    if (npc.drawX === undefined) { npc.drawX = npc.x; npc.drawY = npc.y; }
+    npc.drawX += (npc.x - npc.drawX) * 0.35;
+    npc.drawY += (npc.y - npc.drawY) * 0.35;
+    if (Math.abs(npc.x - npc.drawX) < 0.0005) npc.drawX = npc.x;
+    if (Math.abs(npc.y - npc.drawY) < 0.0005) npc.drawY = npc.y;
+    const x = npc.drawX * w;
+    const y = npc.drawY * h;
     if (!npc.insideHut) {
       ctx.beginPath();
       ctx.arc(x, y, npc.radius * ageScale(npc), 0, Math.PI * 2);
