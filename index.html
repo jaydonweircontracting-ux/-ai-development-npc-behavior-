@@ -1858,14 +1858,14 @@ function updateNpc(npc, dt, w, h) {
       if (pick) {
         npc.target = pick;
         npc.state = "toFetchFood";
-        think(npc, `${baby.name} needs food. Fetching`);
+        think(npc, `My baby's hungry. I need to fetch food`);
       } else if (moveToward(npc, baby.x, baby.y, dt, w, h)) {
         npc.state = "caring";
         npc.drinkTimer = 3;
       }
     } else if (baby.water <= 5 && !npc.carryingWater) {
       npc.state = "toFetchWater";
-      think(npc, `${baby.name} needs water. To the river`);
+      think(npc, `My baby's thirsty. To the river I go`);
     } else if (moveToward(npc, baby.x, baby.y, dt, w, h)) {
       npc.state = "caring";
       npc.drinkTimer = 3;
@@ -1884,19 +1884,19 @@ function updateNpc(npc, dt, w, h) {
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
           baby.hunger = Math.min(10, baby.hunger + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1.5);
-          think(npc, `Fed ${baby.name}`, true);
+          think(npc, `There you go, eat up little one`, true);
           think(baby, ["Goo goo!", "Gaga!", "Ba ba!"][Math.floor(Math.random() * 3)], true);
         }
         if (baby.water <= 5 && npc.carryingWater) {
           npc.carryingWater = false;
           baby.water = Math.min(10, baby.water + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1);
-          think(npc, `Gave ${baby.name} water`, true);
+          think(npc, `Drink slowly, little one`, true);
         }
         if (baby.bathroom >= 7) {
           baby.bathroom = 0;
           npc.handsDirty = true;
-          think(npc, `Changed ${baby.name}`, true);
+          think(npc, `All clean now`, true);
         }
         baby.feeling = Math.min(10, baby.feeling + 1.5);
         baby.crying = false;
