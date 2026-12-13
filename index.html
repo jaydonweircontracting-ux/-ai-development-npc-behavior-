@@ -1303,8 +1303,12 @@ function updateNpc(npc, dt, w, h) {
     npc.state = "infant";
     if ((npc.hunger <= 5 || npc.water <= 5 || npc.bathroom >= 7) &&
         gameMinutes >= (npc.cryUntil || 0)) {
-      think(npc, npc.hunger <= 5 ? "Hungry! 😭" : npc.water <= 5 ? "Thirsty! 😭" : "Wet! 😭");
+      think(npc, "😭 Waaah!");
       npc.cryUntil = gameMinutes + 5;
+    } else if (Math.random() < dt / 120) {
+      // Random gibberish.
+      const baby = ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Goo goo gaga"];
+      think(npc, baby[Math.floor(Math.random() * baby.length)]);
     }
     return;
   }
@@ -1542,7 +1546,7 @@ function updateNpc(npc, dt, w, h) {
           baby.hunger = Math.min(10, baby.hunger + 6);
           baby.bathroom = Math.min(10, baby.bathroom + 1.5);
           think(npc, `Fed ${baby.name}`, true);
-          think(baby, "Yum!", true);
+          think(baby, ["Goo goo!", "Gaga!", "Ba ba!"][Math.floor(Math.random() * 3)], true);
         }
         if (baby.water <= 5) {
           baby.water = Math.min(10, baby.water + 6);
@@ -2703,8 +2707,9 @@ function think(npc, text, conversation = false) {
 }
 
 function thoughtFor(npc, state) {
-  if (npcAge(npc) < 2) {
-    const baby = ["Goo", "Hungry!", "Cold...", "Sleepy", "What's that?", "Mama?", "Play!", "Ooh"];
+  if (npcAge(npc) < 4) {
+    // No internal thoughts until age 4: just gibberish.
+    const baby = ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Goo goo gaga", "Babababa", "Ah goo"];
     return baby[Math.floor(Math.random() * baby.length)];
   }
   const pool = THOUGHTS[state];
