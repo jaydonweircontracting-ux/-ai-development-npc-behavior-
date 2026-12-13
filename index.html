@@ -3073,8 +3073,11 @@ function draw() {
     // Need label above the dot (or over the hut roof).
     let label = npcNeedLabel(npc);
     if (label && npcAge(npc) < 18) label = `${ageStage(npc)} · ${label}`;
-    if (label && npc.feeling >= 8) label += " 😊";
-    else if (label && npc.feeling <= 3 && npc.upsetTimer <= 0) label += " 😞";
+    const babyCrying = npcs.some(o => o.crying &&
+      (o.parentId === npc.id || o.secondParentId === npc.id));
+    if (label && babyCrying && darkness() > 0.4) label += " 😠";
+    else if (label && npc.feeling >= 8 && darkness() <= 0.4) label += " 😊";
+    else if (label && (npc.feeling <= 3 || darkness() > 0.7) && npc.upsetTimer <= 0) label += " 😞";
     if (label) {
       const lx = npc.insideHut && hut ? hut.x * w : x;
       const ly = npc.insideHut && hut ? hut.y * h - 38 : y - npc.radius - 4;
