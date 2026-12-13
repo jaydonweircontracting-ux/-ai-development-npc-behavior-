@@ -508,7 +508,7 @@ function advanceTime(minutes) {
     } else if (npc.state === "resting") {
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 120);
     } else {
-      npc.energy -= minutes / 300;   // passive drain; work costs the rest
+      npc.energy -= minutes / 600;   // slow passive drain; work and movement cost the rest
     }
     if (npc.starveTimer >= 24 * 60) {
       npc.health = 0;
@@ -787,6 +787,8 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   const dy = (ty - npc.y) * h;
   const dist = Math.hypot(dx, dy);
   const step = speed * dt;
+  // Movement drains energy: about an hour of walking per 1 energy.
+  npc.energy -= Math.min(step, dist) / 3000;
   if (dist <= step) {
     npc.x = tx;
     npc.y = ty;
@@ -1118,7 +1120,7 @@ function updateNpc(npc, dt, w, h) {
         npc.state = "wandering";
         npc.wanderTarget = null;
         npc.drinkTimer = 3 + Math.random() * 6 + npc.laziness * 6;
-      } else if (npc.knowledge.farmWheat && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
+      } else if (npc.energy >= 1 && npc.knowledge.farmWheat && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
         npc.state = "toHarvest";
         npc.targetCrop = null;
       } else if (npc.knowledge.craftBread && npc.inventory.wheat >= 2 && npc.inventory.bread < 12) {
@@ -1127,7 +1129,7 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell(w, h)) {
         npc.state = "toPlant";
         npc.targetCell = null;
-      } else if (npc.knowledge.farmWheat &&
+      } else if (npc.energy >= 1 && npc.knowledge.farmWheat &&
                  npc.inventory.grassSeed < Math.min(seedTarget(npc), emptyCellCount(w, h)) &&
                  grass.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
         npc.state = "toSeed";
@@ -1138,7 +1140,7 @@ function updateNpc(npc, dt, w, h) {
         if (npc.state === "idle") {
           npc.state = "wandering";
           npc.wanderTarget = null;
-          npc.drinkTimer = 0;
+          npc.drinkTimer = 15;   // sit and rest, don't burn energy wandering
         }
       } else if (npc.knowledge.forageMushrooms && npc.knowledge.storeFood &&
                  npc.inventory.mushroom < Math.min(3, mushroomTarget(npc)) &&
@@ -1232,6 +1234,7 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
     if (npc.drinkTimer <= 0) {
       npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // drinking fills it
+      npc.energy -= 1;   // getting water costs 1 energy
       // Efficient: already out for water, so top up food too if
       // it's getting low, instead of a separate trip later. If
       // hunger is decent, don't bother.
@@ -1322,10 +1325,10 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         crops.splice(i, 1);
         npc.inventory.wheat += 1;
-        npc.energy -= 0.05;   // harvesting
+        npc.energy -= 1;   // harvesting 1 wheat costs 1 energy
       }
       npc.targetCrop = null;
-      npc.state = crops.some(c => cropAgeDays(c) >= GROW_DAYS) ? "toHarvest" : "returning";
+      npc.state = (npc.energy >= 1 && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) ? "toHarvest" : "returning";
     }
   } else if (npc.state === "toSeed") {
     // Collect grass seeds tuft to tuft, chaining without trips home.
@@ -1345,13 +1348,13 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
       npc.inventory.grassSeed += 1;
-      npc.energy -= 0.05;   // gathering seeds
+      npc.energy -= 1;   // getting a seed costs 1 energy
       // Collect multiple seeds first, then plant them all in one
       // trip. Gather until he can fill the field (or the stockpile
       // is full), chaining tuft to tuft without going home.
       const empty = emptyCellCount(w, h);
       const want = empty > 0 ? Math.min(seedTarget(npc), empty) : seedTarget(npc);
-      if (npc.inventory.grassSeed < want && grass.length > 0) {
+      if (npc.energy >= 1 && npc.inventory.grassSeed < want && grass.length > 0) {
         npc.state = "toSeed";
       } else if (empty > 0) {
         npc.state = "toPlant";
@@ -1417,12 +1420,12 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         mushrooms.splice(i, 1);
         npc.inventory.mushroom += 1;   // stored for later
-        npc.energy -= 0.05;   // foraging
+        npc.energy -= 1;   // picking a mushroom costs 1 energy
       }
       npc.targetMushroom = null;
       // Batch the basic store in one trip; beyond that, back to
       // the decision so campfire/house priorities re-evaluate.
-      npc.state = (npc.inventory.mushroom < Math.min(3, mushroomTarget(npc)) &&
+      npc.state = (npc.energy >= 1 && npc.inventory.mushroom < Math.min(3, mushroomTarget(npc)) &&
                    mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h)))
         ? "toMushroom" : "returning";
     }
@@ -1582,7 +1585,7 @@ function updateNpc(npc, dt, w, h) {
       npc.insideHut = !!hut;   // enter the hut for the night
       // Staying up too long runs energy negative, and that debt
       // is lost from tomorrow: the refill cap drops by it.
-      npc.energyCap = npc.maxEnergy + Math.min(0, npc.energy);
+      npc.energyCap = Math.max(5, npc.maxEnergy + Math.min(0, npc.energy));
       if (!npc.wakeAt || gameMinutes >= npc.wakeAt) {
         npc.wakeAt = gameMinutes + 8 * 60;   // 8 hours of sleep
       }
