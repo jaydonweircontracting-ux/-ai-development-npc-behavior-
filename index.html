@@ -847,6 +847,26 @@ function advanceTime(minutes) {
     if (gameMinutes - poops[i].born > 2 * 24 * 60) poops.splice(i, 1);
   }
 
+  // Survival first: starving cave people prioritize themselves.
+  // Desperate hunger can turn violent, even toward each other
+  // or an unrelated baby. Empathy falls when it happens.
+  for (const npc of npcs) {
+    if (npc.dead || npcAge(npc) < 13 || npc.hunger > 1) continue;
+    if (npc.inventory.bread + npc.inventory.mushroom > 0) continue;
+    if (Math.random() > 0.002) continue;
+    const victim = npcs.find(o => o !== npc && !o.dead &&
+      Math.hypot(o.x - npc.x, o.y - npc.y) < 0.12);
+    if (!victim) continue;
+    victim.health = Math.max(0, victim.health - 3);
+    npc.empathy = Math.max(0, (npc.empathy ?? 10) - 2);
+    think(npc, "😠 Survival first...", true);
+    remember(npc, `Attacked ${victim.name} while starving`);
+    if (victim.health <= 0) {
+      victim.dead = true;
+      npc.hunger = Math.min(10, npc.hunger + 6);
+      remember(npc, `Ate to survive. Empathy fading`);
+    }
+  }
   // First thing: go up to each other, stop, inspect and
   // communicate before anything else.
   for (const npc of npcs) {
