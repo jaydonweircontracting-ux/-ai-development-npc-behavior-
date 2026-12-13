@@ -541,6 +541,38 @@ function advanceTime(minutes) {
         if (Math.random() < 0.5) think(npc, "A crop died...");
       }
     }
+    // Partners can start a family: pregnancy, then a baby with
+    // both parents, generation after generation.
+    if (npc.gender === "Female" && npc.partnerId && npcAge(npc) >= 18 &&
+        npcAge(npc) <= 45 && !npc.pregnantUntil &&
+        Math.random() < minutes / (1440 * 20)) {
+      npc.pregnantUntil = gameMinutes + 9 * 1440;
+      remember(npc, "I'm pregnant! ❤️");
+      think(npc, "I'm going to have a baby ❤️", true);
+      const partner = npcs.find(o => o.id === npc.partnerId);
+      if (partner) remember(partner, `${npc.name} is pregnant with our child ❤️`);
+    }
+    if (npc.pregnantUntil && gameMinutes >= npc.pregnantUntil) {
+      npc.pregnantUntil = 0;
+      const partner = npcs.find(o => o.id === npc.partnerId);
+      const baby = makeNpc(Math.max(...npcs.map(o => o.id)) + 1,
+                           npc.x + 0.03, npc.y, 1);
+      baby.parentId = npc.id;
+      baby.secondParentId = partner ? partner.id : null;
+      baby.relationships[npc.id] = { name: npc.name, value: 10, family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
+      npc.relationships[baby.id] = { name: baby.name, value: 10, family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
+      npc.childId = baby.id;
+      if (partner) {
+        partner.childId = baby.id;
+        partner.relationships[baby.id] = { name: baby.name, value: 10, family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
+        baby.relationships[partner.id] = { name: partner.name, value: 10, family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
+        remember(partner, `Our baby ${baby.name} was born ❤️`);
+      }
+      baby.memories.push({ day: Math.floor(gameMinutes / 1440) + 1, text: "I was born" });
+      remember(npc, `My baby ${baby.name} was born ❤️`);
+      think(npc, `Welcome to the world, ${baby.name} ❤️`, true);
+      npcs.push(baby);
+    }
     npc.ageDays = (npc.ageDays || 0) + minutes / 1440;
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
@@ -742,6 +774,38 @@ function advanceTime(minutes) {
       }
       if (relAB >= 8) remember(a, `${b.name} is a close friend`);
       if (relAB <= 2) remember(a, `I can't stand ${b.name}`);
+      // Relationships play out like real life: fighting when they
+      // hate each other, playing and working together when close,
+      // partnership and family when love grows.
+      const bothAdults = npcAge(a) >= 18 && npcAge(b) >= 18;
+      if (relAB <= 2 && bothAdults && Math.random() < 0.4) {
+        a.health = Math.max(1, a.health - 1);
+        b.health = Math.max(1, b.health - 1);
+        a.fear = Math.min(10, a.fear + 1);
+        b.fear = Math.min(10, b.fear + 1);
+        a.feeling = Math.max(1, a.feeling - 1);
+        b.feeling = Math.max(1, b.feeling - 1);
+        think(a, "Back off! 😠", true);
+        setTimeout(() => think(b, "You back off! 😠", true), 1000);
+        remember(a, `Fought with ${b.name}`);
+        remember(b, `Fought with ${a.name}`);
+      } else if (relAB >= 7 && Math.random() < 0.4) {
+        a.feeling = Math.min(10, a.feeling + 0.5);
+        b.feeling = Math.min(10, b.feeling + 0.5);
+        think(a, Math.random() < 0.5 ? "Let's work together" : "Race you! 😄", true);
+        setTimeout(() => think(b, "You're on! 😄", true), 1000);
+      }
+      if (bothAdults && a.gender !== b.gender && relAB >= 8 &&
+          !a.partnerId && !b.partnerId) {
+        a.partnerId = b.id;
+        b.partnerId = a.id;
+        a.relationships[b.id].family = true;
+        b.relationships[a.id].family = true;
+        remember(a, `${b.name} and I are partners now ❤️`);
+        remember(b, `${a.name} and I are partners now ❤️`);
+        think(a, `I love you, ${b.name} ❤️`, true);
+        setTimeout(() => think(b, `I love you too ❤️`, true), 1200);
+      }
       a.talkCooldown = 30;
       b.talkCooldown = 30;
     }
@@ -1431,7 +1495,7 @@ function updateNpc(npc, dt, w, h) {
   }
   else if (!critical && npc.state !== "toCare" && npc.state !== "caring" &&
            npcs.some(o => o !== npc && npcAge(o) < 2 &&
-                          (o.hunger <= (o.parentId === npc.id ? 6 : 5) ||
+                          (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id) ? 6 : 5) ||
                            o.water <= 5 || o.bathroom >= 7 || o.crying))) {
     // Take care of the infant: feed, water, clean.
     npc.state = "toCare";
