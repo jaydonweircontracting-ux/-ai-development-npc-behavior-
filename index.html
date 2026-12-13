@@ -511,14 +511,32 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
     npc.y = ty;
     return true;
   }
-  npc.x += (dx / dist) * step / w;
-  npc.y += (dy / dist) * step / h;
+  let nx = npc.x + (dx / dist) * step / w;
+  let ny = npc.y + (dy / dist) * step / h;
+  // River collision: he can't walk across the water. Movement
+  // stops at the bank.
+  const riverCenter = riverYAt(nx * w, h);
+  const bankNorth = (riverCenter - river.width / 2 + 2) / h;
+  const bankSouth = (riverCenter + river.width / 2 - 2) / h;
+  if (npc.y * h < riverCenter && ny > bankNorth) ny = bankNorth;
+  if (npc.y * h > riverCenter && ny < bankSouth) ny = bankSouth;
+  npc.x = nx;
+  npc.y = ny;
   return false;
+}
+
+// He knows he can't cross the river, so he doesn't even try:
+// resource targets are only picked on his own side of the water.
+function sameSideOfRiver(npc, tx, ty, w, h) {
+  const npcNorth = npc.y * h < riverYAt(npc.x * w, h);
+  const targetNorth = ty * h < riverYAt(tx * w, h);
+  return npcNorth === targetNorth;
 }
 
 function nearestTuft(npc, w, h) {
   let best = null, bestDist = Infinity;
   for (const tuft of grass) {
+    if (!sameSideOfRiver(npc, tuft.x, tuft.y, w, h)) continue;
     const d = Math.hypot((tuft.x - npc.x) * w, (tuft.y - npc.y) * h);
     if (d < bestDist) { bestDist = d; best = tuft; }
   }
@@ -577,6 +595,11 @@ function startNeed(npc, need) {
   }
 }
 
+function isBedtime() {
+  const hour = (gameMinutes % (24 * 60)) / 60;
+  return hour >= 22 || hour < 2;
+}
+
 function updateNpc(npc, dt, w, h) {
   if (npc.dead) return;
 
@@ -587,11 +610,17 @@ function updateNpc(npc, dt, w, h) {
                     npc.state === "eatingStored";
   if (critical === "water" && !doingWater) startNeed(npc, "water");
   else if (critical === "food" && !doingFood) startNeed(npc, "food");
-  else if (!critical && !doingWater && !doingFood) {
+  else if (!critical && !doingWater && !doingFood &&
+           npc.state !== "sleeping" && npc.state !== "toBed") {
     // Normal needs interrupt farming/crafting/foraging.
     const need = normalNeed(npc);
     if (need) {
       startNeed(npc, need);
+    } else if (isBedtime()) {
+      // 10 PM to 2 AM: stop work, go to his starting position
+      // and sleep. Wake time is 8 hours after he gets to bed, so
+      // a 2 AM bedtime means sleeping in until about 10 AM.
+      npc.state = "toBed";
     } else if (npc.state === "idle" || npc.state === "returning" || npc.state === "wandering") {
       // Manage the situation and slowly improve it: harvest ripe
       // wheat, craft stored bread, plant seeds, collect more seeds
@@ -607,11 +636,13 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell(w, h)) {
         npc.state = "toPlant";
         npc.targetCell = null;
-      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < seedTarget(npc) && grass.length > 0) {
+      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < seedTarget(npc) &&
+                 grass.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
         npc.state = "toSeed";
         npc.targetTuft = null;
       } else if (npc.knowledge.forageMushrooms && npc.knowledge.storeFood &&
-                 npc.inventory.mushroom < mushroomTarget(npc) && mushrooms.length > 0) {
+                 npc.inventory.mushroom < mushroomTarget(npc) &&
+                 mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
         npc.state = "toMushroom";
         npc.targetMushroom = null;
       } else if (npc.state === "idle") {
@@ -782,6 +813,7 @@ function updateNpc(npc, dt, w, h) {
     if (!npc.targetMushroom || !mushrooms.includes(npc.targetMushroom)) {
       let best = null, bestDist = Infinity;
       for (const m of mushrooms) {
+        if (!sameSideOfRiver(npc, m.x, m.y, w, h)) continue;
         const d = Math.hypot((m.x - npc.x) * w, (m.y - npc.y) * h);
         if (d < bestDist) { bestDist = d; best = m; }
       }
@@ -806,6 +838,19 @@ function updateNpc(npc, dt, w, h) {
       npc.state = (npc.inventory.mushroom < mushroomTarget(npc) && mushrooms.length > 0)
         ? "toMushroom" : "returning";
     }
+  } else if (npc.state === "toBed") {
+    if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
+      npc.state = "sleeping";
+      if (!npc.wakeAt || gameMinutes >= npc.wakeAt) {
+        npc.wakeAt = gameMinutes + 8 * 60;   // 8 hours of sleep
+      }
+    }
+  } else if (npc.state === "sleeping") {
+    if (gameMinutes >= npc.wakeAt) {
+      npc.wakeAt = null;
+      npc.state = "idle";
+    }
+    // A critical need wakes him early (handled in the decision).
   } else if (npc.state === "wandering") {
     // Relaxed: stroll around home, pause, stroll again. Needs and
     // real work interrupt this in the decision above.
@@ -842,6 +887,8 @@ function npcNeedLabel(npc) {
   if (npc.state === "toMushroom" || npc.state === "picking") return "Foraging";
   if (npc.state === "toSeed" || npc.state === "gatheringSeed") return "Collecting seeds";
   if (npc.state === "wandering" && npc.inventory.bread >= 6) return "Relaxing";
+  if (npc.state === "toBed") return "Bedtime";
+  if (npc.state === "sleeping") return "Sleeping";
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
