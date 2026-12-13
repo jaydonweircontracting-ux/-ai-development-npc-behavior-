@@ -158,6 +158,7 @@ let gameMinutes = 8 * 60;
 let lastTick = performance.now();
 let grassGrowTimer = 0;
 let mushroomGrowTimer = 0;
+let ffQueue = 0;   // game minutes of fast-forward still to run
 
 function clockText() {
   const total = Math.floor(gameMinutes) % (24 * 60);
@@ -288,8 +289,9 @@ canvas.addEventListener("pointerdown", (e) => {
   for (const b of ffButtonRects(window.innerWidth)) {
     if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
         e.clientY >= b.y && e.clientY <= b.y + b.h) {
-      advanceTime(b.hours * 60);
-      draw();
+      // Fast-forward actually speeds the world up: the NPC keeps
+      // acting, just faster, for the skipped hours.
+      ffQueue += b.hours * 60;
       break;
     }
   }
@@ -1010,9 +1012,23 @@ function draw() {
 function tick(now) {
   const dt = Math.min(0.1, (now - lastTick) / 1000);
   lastTick = now;
-  advanceTime(dt);   // 1 game minute per real second
-  for (const npc of npcs) {
-    updateNpc(npc, dt, window.innerWidth, window.innerHeight);
+  // Normal speed is 1 game minute per real second. Fast-forward
+  // runs the same simulation at 120 game minutes per real second,
+  // so the NPC actually does the skipped hours of work: walking,
+  // drinking, eating, planting, all sped up. Substepped so his
+  // actions stay accurate at speed.
+  let simMinutes = dt;
+  if (ffQueue > 0) {
+    simMinutes = Math.min(ffQueue, dt * 120);
+    ffQueue -= simMinutes;
+  }
+  while (simMinutes > 0) {
+    const step = Math.min(0.5, simMinutes);
+    advanceTime(step);
+    for (const npc of npcs) {
+      updateNpc(npc, step, window.innerWidth, window.innerHeight);
+    }
+    simMinutes -= step;
   }
   draw();
   requestAnimationFrame(tick);
