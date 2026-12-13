@@ -999,7 +999,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const fb = followRect();
   if (showBars && e.clientX >= fb.x && e.clientX <= fb.x + fb.w &&
       e.clientY >= fb.y && e.clientY <= fb.y + fb.h) {
-    followNpc = selectedNpc; showBars = false; return;
+    followNpc = selectedNpc; return;
   }
   const cb = closeBarsRect();
   if (showBars && e.clientX >= cb.x && e.clientX <= cb.x + cb.w &&
