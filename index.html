@@ -880,6 +880,12 @@ function updateNpc(npc, dt, w, h) {
   if (critical === "water" && !doingWater) startNeed(npc, "water", w, h);
   else if (critical === "food" && !doingFood) startNeed(npc, "food", w, h);
   else if (critical === "warmth" && !doingWarmth) startNeed(npc, "warmth", w, h);
+  else if (npc.state === "sleeping" && (npc.hunger <= 3 || npc.water <= 3)) {
+    // Super hungry or thirsty wakes him up, so he never starts
+    // dying in his sleep if he went to bed low. He eats/drinks,
+    // then the bedtime decision sends him back to bed.
+    startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
+  }
   else if (!critical && !doingWater && !doingFood && !doingWarmth &&
            npc.state !== "sleeping" && npc.state !== "toBed" &&
            npc.state !== "resting" && npc.state !== "toRest") {
