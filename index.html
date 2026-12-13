@@ -1492,6 +1492,7 @@ function updateNpc(npc, dt, w, h) {
           !crops.some(c => c.col === npc.targetCell.col && c.row === npc.targetCell.row) &&
           !cellBlocked(npc.targetCell.col, npc.targetCell.row, w, h)) {
         npc.inventory.grassSeed -= 1;
+        npc.energy -= 1;   // planting each seed costs 1 energy
         crops.push({ col: npc.targetCell.col, row: npc.targetCell.row, plantedAt: gameMinutes });
         // Grass under the brown patch just disappears.
         const pos = cellPos(npc.targetCell.col, npc.targetCell.row, w, h);
@@ -1502,7 +1503,7 @@ function updateNpc(npc, dt, w, h) {
         }
       }
       npc.targetCell = null;
-      npc.state = (npc.inventory.grassSeed > 0 && emptyCell(w, h)) ? "toPlant" : "returning";
+      npc.state = (npc.energy >= 1 && npc.inventory.grassSeed > 0 && emptyCell(w, h)) ? "toPlant" : "returning";
     }
   } else if (npc.state === "toHarvest") {
     if (!npc.targetCrop || !crops.includes(npc.targetCrop)) {
