@@ -28,8 +28,8 @@
 <script>
 "use strict";
 
-// The world: a 2D green void. NPCs are blue dots.
-// Start with one NPC, in the middle of the world.
+// The world: a 2D green void with some shitty trees and a river.
+// NPCs are blue dots. Start with one NPC, in the middle of the world.
 const WORLD = {
   color: "#2e9e44",
 };
@@ -37,6 +37,41 @@ const WORLD = {
 const npcs = [
   { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff" },
 ];
+
+// A single line of water for a river, running across the world.
+// y is a fraction of screen height; the line wobbles a bit.
+const river = {
+  y: 0.68,
+  width: 30,
+  color: "#2f7fe0",
+};
+
+// Shitty trees, scattered around. Positions are fractions of the
+// screen so they stay put when the window changes size. Seeded so
+// the forest is the same every load, and kept out of the river
+// and off the NPC's starting spot.
+function seededRandom(seed) {
+  let s = seed;
+  return function () {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    return s / 2147483648;
+  };
+}
+
+const trees = [];
+{
+  const rand = seededRandom(1337);
+  let guard = 0;
+  while (trees.length < 16 && guard++ < 500) {
+    const x = 0.05 + rand() * 0.9;
+    const y = 0.05 + rand() * 0.9;
+    if (Math.abs(y - river.y) < 0.07) continue;              // not in the river
+    if (Math.hypot(x - 0.5, y - 0.5) < 0.14) continue;       // not on the NPC
+    if (trees.some(t => Math.hypot(t.x - x, t.y - y) < 0.11)) continue;
+    trees.push({ x, y, scale: 0.8 + rand() * 0.5 });
+  }
+  trees.sort((a, b) => a.y - b.y);
+}
 
 const canvas = document.getElementById("world");
 const ctx = canvas.getContext("2d");
@@ -49,6 +84,40 @@ function resize() {
   draw();
 }
 
+function drawRiver(w, h) {
+  const baseY = river.y * h;
+  ctx.beginPath();
+  for (let x = 0; x <= w; x += 8) {
+    const y = baseY + Math.sin(x / 90) * 10 + Math.sin(x / 37) * 4;
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineWidth = river.width;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = river.color;
+  ctx.stroke();
+}
+
+function drawTree(x, y, scale) {
+  const trunkW = 7 * scale;
+  const trunkH = 20 * scale;
+  // Trunk.
+  ctx.fillStyle = "#7a4a21";
+  ctx.fillRect(x - trunkW / 2, y - trunkH, trunkW, trunkH);
+  // Canopy: a few overlapping blobs. Shitty on purpose.
+  ctx.fillStyle = "#1c6e2e";
+  const blobs = [
+    [0, -trunkH - 16 * scale, 20 * scale],
+    [-14 * scale, -trunkH - 6 * scale, 14 * scale],
+    [14 * scale, -trunkH - 6 * scale, 14 * scale],
+  ];
+  for (const [dx, dy, r] of blobs) {
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -57,8 +126,15 @@ function draw() {
   ctx.fillStyle = WORLD.color;
   ctx.fillRect(0, 0, w, h);
 
-  // NPCs: blue dots. Positions are fractions of the screen,
-  // so a dot stays put when the window changes size.
+  // River.
+  drawRiver(w, h);
+
+  // Trees.
+  for (const tree of trees) {
+    drawTree(tree.x * w, tree.y * h, tree.scale);
+  }
+
+  // NPCs: blue dots.
   for (const npc of npcs) {
     const x = npc.x * w;
     const y = npc.y * h;
