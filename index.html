@@ -108,6 +108,32 @@ const grass = [];
 const canvas = document.getElementById("world");
 const ctx = canvas.getContext("2d");
 
+// World clock, 24 hours. Starts at 08:00 and runs at
+// 1 game minute per real second (a full day every 24 minutes).
+let gameMinutes = 8 * 60;
+let lastTick = performance.now();
+
+function clockText() {
+  const total = Math.floor(gameMinutes) % (24 * 60);
+  const hh = String(Math.floor(total / 60)).padStart(2, "0");
+  const mm = String(total % 60).padStart(2, "0");
+  return hh + ":" + mm;
+}
+
+function drawClock(w) {
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const text = clockText();
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.roundRect(w - 12 - tw - 16, 10, tw + 16, 28, 6);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(text, w - 20, 25);
+}
+
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   canvas.width = Math.round(window.innerWidth * dpr);
@@ -273,11 +299,24 @@ function draw() {
 
   // Bars, top left: health, hunger, water.
   drawBars();
+
+  // World clock, top right.
+  drawClock(w);
+}
+
+function tick(now) {
+  const elapsedSeconds = (now - lastTick) / 1000;
+  lastTick = now;
+  const before = Math.floor(gameMinutes);
+  gameMinutes += elapsedSeconds;   // 1 game minute per real second
+  if (Math.floor(gameMinutes) !== before) draw();
+  requestAnimationFrame(tick);
 }
 
 window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", resize);
 resize();
+requestAnimationFrame(tick);
 </script>
 </body>
 </html>
