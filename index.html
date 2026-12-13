@@ -27,6 +27,13 @@
 <canvas id="world"></canvas>
 <script>
 "use strict";
+// Show any crash/error on screen instead of silent green.
+window.addEventListener("error", e => {
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;inset:auto 8px 8px 8px;background:#b00020;color:#fff;padding:12px;border-radius:8px;font:14px monospace;z-index:99;white-space:pre-wrap";
+  d.textContent = "ERROR: " + e.message + "\n" + (e.filename || "") + ":" + (e.lineno || "");
+  document.body.appendChild(d);
+});
 
 // The world: a 2D green void with some shitty trees and a river.
 // NPCs are blue dots. Start with one NPC, in the middle of the world.
