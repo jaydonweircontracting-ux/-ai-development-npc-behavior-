@@ -95,6 +95,11 @@ if (npcs[0].name === npcs[1].name) npcs[1].name = npcs[1].name === "Ash" ? "Bryn
 // Adult and infant are family from the start.
 npcs[0].relationships[npcs[1].id] = { name: npcs[1].name, value: 9, family: true, metDay: 1 };
 npcs[1].relationships[npcs[0].id] = { name: npcs[0].name, value: 10, family: true, metDay: 1 };
+// The adult knows this is their child; the baby knows its parent.
+npcs[0].childId = npcs[1].id;
+npcs[1].parentId = npcs[0].id;
+npcs[0].memories.push({ day: 1, text: `${npcs[1].name} is my child. I must keep them fed and safe` });
+npcs[1].memories.push({ day: 1, text: `${npcs[0].name} is my parent` });
 let selectedNpc = npcs[0];
 for (const npc of npcs) {
   npc.feeling = Math.max(1, Math.min(10, 3 + npc.personality * 0.5));
@@ -423,7 +428,9 @@ function advanceTime(minutes) {
       npc.starveTimer = (npc.starveTimer || 0) + starvingMinutes;
     }
     if (starvingMinutes > 0) {
-      npc.health = Math.max(1, npc.health - starvingMinutes / 60);
+      const baby = npcAge(npc) < 2;
+      npc.health = Math.max(1, npc.health - starvingMinutes / (baby ? 30 : 60));
+      if (baby) npc.bodyHealth = Math.max(0, npc.bodyHealth - starvingMinutes / 60);
     }
     // Full food and water: health slowly heals back to full,
     // 1 HP per game hour, twice as fast while resting.
@@ -631,9 +638,11 @@ function advanceTime(minutes) {
     } else {
       npc.energy -= minutes / 600;   // slow passive drain; work and movement cost the rest
     }
-    if (npc.starveTimer >= 24 * 60) {
+    if (npc.starveTimer >= (npcAge(npc) < 2 ? 12 : 24) * 60) {
       npc.health = 0;
       npc.dead = true;
+      const parent = npcs.find(o => o.id === npc.parentId);
+      if (parent) { parent.feeling = 1; remember(parent, `${npc.name} died. I failed my child`); }
     }
     npc.prevHunger = npc.hunger;
     npc.prevWater = npc.water;
@@ -728,6 +737,17 @@ canvas.addEventListener("pointerdown", (e) => {
   if (showBars && e.clientX >= cb.x && e.clientX <= cb.x + cb.w &&
       e.clientY >= cb.y && e.clientY <= cb.y + cb.h) {
     showBars = false;
+    return;
+  }
+  // Pick up / place the baby: with the baby selected, tapping
+  // the ground places them there for convenience.
+  if (selectedNpc && npcAge(selectedNpc) < 2 && showBars &&
+      !npcs.some(n => Math.hypot(e.clientX - n.x * window.innerWidth,
+                                 e.clientY - n.y * window.innerHeight) < 36)) {
+    selectedNpc.x = e.clientX / window.innerWidth;
+    selectedNpc.y = Math.min(0.6, e.clientY / window.innerHeight);
+    selectedNpc.homeX = selectedNpc.x;
+    selectedNpc.homeY = selectedNpc.y;
     return;
   }
   // Tapping a blue dot selects that NPC and shows their bars;
@@ -1301,6 +1321,15 @@ function updateNpc(npc, dt, w, h) {
   // near home, cry when they need something, and wait for care.
   if (npcAge(npc) < 2) {
     npc.state = "infant";
+    const parent = npcs.find(o => o.id === npc.parentId);
+    if (parent && (parent.insideHut || parent.state === "sleeping" ||
+                   parent.state === "toBed")) {
+      // Parent always brings the baby inside and to bed.
+      npc.x = parent.x; npc.y = parent.y;
+      npc.insideHut = parent.insideHut;
+    } else {
+      npc.insideHut = false;
+    }
     if ((npc.hunger <= 5 || npc.water <= 5 || npc.bathroom >= 7) &&
         gameMinutes >= (npc.cryUntil || 0)) {
       think(npc, "😭 Waaah!");
@@ -1355,10 +1384,11 @@ function updateNpc(npc, dt, w, h) {
   }
   else if (!critical && npc.state !== "toCare" && npc.state !== "caring" &&
            npcs.some(o => o !== npc && npcAge(o) < 2 &&
-                          (o.hunger <= 5 || o.water <= 5 || o.bathroom >= 7))) {
+                          (o.hunger <= (o.parentId === npc.id ? 6 : 5) ||
+                           o.water <= 5 || o.bathroom >= 7))) {
     // Take care of the infant: feed, water, clean.
     npc.state = "toCare";
-    think(npc, "The baby needs me");
+    think(npc, "My baby is crying!");
   }
   else if (!critical && npc.handsDirty && npc.state !== "toWash" && npc.state !== "washing") {
     // Dirty hands after removing poop: go wash at the river
