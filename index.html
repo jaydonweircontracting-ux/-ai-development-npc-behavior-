@@ -656,6 +656,25 @@ function advanceTime(minutes) {
       // A grumpy personality upsets the other one extra.
       if (a.personality <= 3) b.feeling = Math.max(1, b.feeling - 0.5);
       if (b.personality <= 3) a.feeling = Math.max(1, a.feeling - 0.5);
+      // They actually talk: lines shaped by compatibility and
+      // their relationship, so friendships and feuds form.
+      const relAB = a.relationships[b.id] ? a.relationships[b.id].value : 5;
+      const lines = compatibility >= 7
+        ? [[`Good to see you, ${b.name}`, "Always a pleasure"],
+           ["We should work together", "Agreed, let's plan"],
+           ["You're a good friend", "Same to you"]]
+        : compatibility <= 3
+        ? [["Leave me alone", "Gladly"],
+           ["You again?", "Don't start"],
+           ["We don't get along", "Clearly"]]
+        : [["Hello", "Hello there"],
+           ["How's survival going?", "One day at a time"],
+           ["Seen anything new?", "Still discovering"]];
+      const pair = lines[Math.floor(Math.random() * lines.length)];
+      think(a, pair[0]);
+      setTimeout(() => think(b, pair[1]), 1200);
+      if (relAB >= 8) remember(a, `${b.name} is a close friend`);
+      if (relAB <= 2) remember(a, `I can't stand ${b.name}`);
       a.talkCooldown = 30;
       b.talkCooldown = 30;
     }
@@ -1235,6 +1254,23 @@ function isBedtime() {
 function updateNpc(npc, dt, w, h) {
   if (npc.dead) return;
   refreshKnowledge(npc);
+  // Thought bubble when he changes tasks or a need bites.
+  if (npc.state !== npc.lastThoughtState) {
+    npc.lastThoughtState = npc.state;
+    const t = thoughtFor(npc, npc.state);
+    if (t && Math.random() < 0.75) think(npc, t);
+  }
+  if (Math.random() < dt / 90) {
+    const need = npc.hunger <= 2 ? "hungry" : npc.water <= 2 ? "thirsty" :
+                 npc.warmth <= 3 ? "cold" : npc.energy <= 1 ? "tired" :
+                 npc.flu ? "flu" : npc.bodyHealth < 4 ? "sick" :
+                 npc.fear >= 8 ? "scared" : npc.feeling >= 8 ? "happy" :
+                 carryWeight(npc) > 170 ? "heavy" : null;
+    if (need) {
+      const pool = NEED_THOUGHTS[need];
+      think(npc, pool[Math.floor(Math.random() * pool.length)]);
+    }
+  }
   if (npc.justDiscoveredFire > 0) npc.justDiscoveredFire -= dt;
 
   // Huge priority: a critical need stops the current task.
@@ -2412,6 +2448,7 @@ function discover(npc, key, text, gain) {
   npc.intelligence = Math.min(1000, npc.intelligence + gain);
   remember(npc, text);
   npc.justLearned = 4;
+  think(npc, "💡 " + text);
   return true;
 }
 
@@ -2459,6 +2496,82 @@ function inspectTask(npc, w, h) {
     }
   }
   return false;
+}
+
+// Thought bubbles: internal thinking dialogue. Hundreds of
+// combinations from task, bars, personality and events, so it
+// feels like he's talking to the player about his world.
+const THOUGHTS = {
+  toFood: ["I'm hungry", "Need food", "My stomach's growling", "Time to eat something"],
+  eating: ["Grass again...", "Better than nothing", "Mmm, seeds", "Eating to survive"],
+  toWater: ["I'm thirsty", "Need a drink", "Water first", "My throat is dry"],
+  drinking: ["Cold river water", "That's better", "Drink up", "Water is life"],
+  toBathroom: ["I gotta take a shit now", "Bathroom, quick", "Can't hold it", "Nature calls"],
+  relieving: ["Ahh, relief", "Much better", "Don't look", "Finally"],
+  toSeed: ["Collecting seeds", "Seeds for the field", "More seeds, more wheat", "Gathering"],
+  gatheringSeed: ["Got one", "Another seed", "Into the pouch", "Seed hunting"],
+  toPlant: ["Planting time", "These will grow", "Future bread", "Into the soil"],
+  planting: ["Grow well", "One by one", "Farming is hard work", "Plant, plant, plant"],
+  toHarvest: ["Wheat's ready", "Harvest time", "Look at that wheat", "Time to reap"],
+  harvesting: ["Golden wheat", "Bread soon", "Good harvest", "Hard work pays"],
+  crafting: ["Baking bread", "Wheat into bread", "Smells good", "Fresh bread coming"],
+  eatingStored: ["Stored food saves me", "Eating my supplies", "Worth saving for", "Good thing I stored this"],
+  toMushroom: ["Mushrooms over there", "Foraging", "Hope these are safe", "Mushroom hunting"],
+  picking: ["Got a mushroom", "Careful with these", "Into storage", "Risky food"],
+  toTree: ["That tree looks useful", "Wood for building", "I need logs", "Chopping time soon"],
+  chopping: ["Timber!", "Logs, logs, logs", "This is heavy work", "Chop chop"],
+  toRock: ["Stone would help", "Mining time", "Rocks hide good things", "Need stone"],
+  mining: ["Stone!", "Maybe flint in here", "Hard rock", "Mining away"],
+  discoveringFire: ["Sparks... come on", "Flint and sticks", "Almost fire", "Please catch"],
+  toBuildFire: ["Building a campfire", "Warmth soon", "Stone ring first", "Fire will save me"],
+  buildingFire: ["Almost lit", "Campfire rising", "Warm nights ahead", "Building warmth"],
+  toFire: ["I'm cold", "To the fire", "Need warmth", "Freezing out here"],
+  warming: ["Warm at last", "Fire is amazing", "Thawing out", "Stay by the flames"],
+  toBuild: ["Building my hut", "A home of my own", "Logs into walls", "Shelter soon"],
+  building: ["Hut rising", "Almost a home", "Building is exhausting", "Walls up"],
+  toBuildOuthouse: ["Building an outhouse", "Away from home, but close", "No more mess", "Bathroom hut time"],
+  buildingOuthouse: ["Outhouse rising", "Civilization", "Almost done", "Clean living"],
+  toCleanPoop: ["That poop has to go", "Cleaning up", "Disgusting but necessary", "Not near my home"],
+  cleaningPoop: ["Ugh", "Cleaning...", "Never again", "Gross"],
+  toWash: ["Wash my hands", "To the river", "Dirty hands", "Clean up time"],
+  washing: ["Clean hands", "River water fixes it", "Better", "Scrub scrub"],
+  toInspect: ["What's that?", "I feel like discovering", "Let me look closer", "Curious about this"],
+  inspecting: ["Interesting...", "So that's how it works", "Learning", "Noted"],
+  wandering: ["Just thinking", "Nice day", "What next?", "Wandering thoughts"],
+  takingBreak: ["Taking a break", "So tired", "Rest a bit", "Pacing helps me think"],
+  toBed: ["Bedtime", "Sleep soon", "Long day", "To bed"],
+  sleeping: ["Zzz", "Dreaming...", "Sleep well", "Resting"],
+  toRest: ["Need rest", "Recovering", "Sit down a while", "Healing up"],
+  resting: ["Resting", "Getting better", "Quiet time", "Recover"],
+  returning: ["Heading back", "Homeward", "Done here", "Back I go"],
+  idle: ["Hmm", "What should I do?", "Thinking...", "Plan the day"],
+};
+const NEED_THOUGHTS = {
+  hungry: ["I'm starving", "Food, now", "So hungry it hurts"],
+  thirsty: ["Dying of thirst", "Water, please", "So thirsty"],
+  cold: ["Freezing!", "Too cold", "I need fire now"],
+  tired: ["Exhausted", "Can barely move", "Need rest badly"],
+  sick: ["I feel sick", "Something's wrong", "Not well at all"],
+  flu: ["This flu is awful", "Cough cough", "Sick and cold"],
+  scared: ["I'm scared", "Something feels wrong", "Stay close to home"],
+  happy: ["Life is good", "Feeling great", "What a day"],
+  heavy: ["Too heavy!", "Can't carry all this", "My back hurts"],
+};
+
+function think(npc, text) {
+  npc.thought = text;
+  npc.thoughtUntil = gameMinutes + 3;
+}
+
+function thoughtFor(npc, state) {
+  const pool = THOUGHTS[state];
+  if (!pool) return null;
+  let text = pool[Math.floor(Math.random() * pool.length)];
+  // Personality flavours the same thought differently.
+  if (npc.personality <= 3 && Math.random() < 0.4) text += ". Ugh.";
+  else if (npc.personality >= 8 && Math.random() < 0.4) text += "!";
+  if (npc.fear >= 8 && Math.random() < 0.3) text += " ...scary.";
+  return text;
 }
 
 function draw() {
@@ -2531,6 +2644,27 @@ function draw() {
       ctx.shadowBlur = 3;
       ctx.fillText(label, lx, ly);
       ctx.shadowBlur = 0;
+    }
+    // Thought bubble above the label: his internal dialogue.
+    if (npc.thought && gameMinutes < npc.thoughtUntil && !npc.dead) {
+      ctx.font = "13px system-ui, sans-serif";
+      const tw = ctx.measureText(npc.thought).width + 18;
+      const bx = Math.max(6, Math.min(w - tw - 6, x - tw / 2));
+      const by = y - npc.radius - 52;
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 24, 10);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x - 5, by + 24);
+      ctx.lineTo(x + 5, by + 24);
+      ctx.lineTo(x, by + 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#222222";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(npc.thought, bx + tw / 2, by + 13);
     }
   }
 
