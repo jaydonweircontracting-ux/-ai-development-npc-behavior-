@@ -208,12 +208,14 @@ function drawFastForward(w) {
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  // Dimmed while a skip is playing out: presses don't stack.
+  const busy = ffQueue > 0;
   for (const b of ffButtonRects(w)) {
-    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.fillStyle = busy ? "rgba(0, 0, 0, 0.25)" : "rgba(0, 0, 0, 0.45)";
     ctx.beginPath();
     ctx.roundRect(b.x, b.y, b.w, b.h, 6);
     ctx.fill();
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = busy ? "rgba(255, 255, 255, 0.45)" : "#ffffff";
     ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
   }
 }
@@ -291,12 +293,15 @@ function advanceTime(minutes) {
 }
 
 canvas.addEventListener("pointerdown", (e) => {
+  // One time skip at a time: presses don't stack. The current
+  // skip has to finish playing out before the next can start.
+  if (ffQueue > 0) return;
   for (const b of ffButtonRects(window.innerWidth)) {
     if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
         e.clientY >= b.y && e.clientY <= b.y + b.h) {
       // Fast-forward actually speeds the world up: the NPC keeps
       // acting, just faster, for the skipped hours.
-      ffQueue += b.hours * 60;
+      ffQueue = b.hours * 60;
       break;
     }
   }
@@ -1137,7 +1142,9 @@ resize();
 requestAnimationFrame(tick);
 
 // Debug hook for probes.
-window.__world = { npcs, grass, river, crops, mushrooms, FIELD, cellBlocked };
+window.__world = { npcs, grass, river, crops, mushrooms, FIELD, cellBlocked,
+                   get minutes() { return gameMinutes; },
+                   get ffQueue() { return ffQueue; } };
 </script>
 </body>
 </html>
