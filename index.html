@@ -518,6 +518,15 @@ function advanceTime(minutes) {
                          y: npc.y + 0.02, item: heaviest });
       remember(npc, `Too heavy, dropped ${heaviest}`);
     }
+    // Crops can die and disappear: a small chance each game day
+    // per crop, worse when it's cold.
+    for (let i = npc === npcs[0] ? crops.length - 1 : -1; i >= 0; i--) {
+      const deathChance = (areaTemp() < 5 ? 0.08 : 0.03) * minutes / 1440;
+      if (Math.random() < deathChance) {
+        crops.splice(i, 1);
+        if (Math.random() < 0.5) think(npc, "A crop died...");
+      }
+    }
     npc.ageDays = (npc.ageDays || 0) + minutes / 1440;
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
@@ -687,6 +696,18 @@ function advanceTime(minutes) {
       const pair = lines[Math.floor(Math.random() * lines.length)];
       think(a, pair[0], true);
       setTimeout(() => think(b, pair[1], true), 1200);
+      // Conversation shares knowledge: each may teach the other
+      // a discovery they don't have yet.
+      for (const [teacher, learner] of [[a, b], [b, a]]) {
+        const unknown = teacher.discoveries.filter(d => !learner.discoveries.includes(d));
+        if (unknown.length && npcAge(learner) >= 2 && Math.random() < 0.5) {
+          const key = unknown[Math.floor(Math.random() * unknown.length)];
+          learner.discoveries.push(key);
+          learner.intelligence = Math.min(1000, learner.intelligence + 10);
+          remember(learner, `${teacher.name} taught me about ${key}`);
+          think(learner, `Thanks for teaching me, ${teacher.name}`, true);
+        }
+      }
       if (relAB >= 8) remember(a, `${b.name} is a close friend`);
       if (relAB <= 2) remember(a, `I can't stand ${b.name}`);
       a.talkCooldown = 30;
@@ -2544,6 +2565,9 @@ function remember(npc, text) {
 }
 
 // First-time discovery: recorded as a memory, intelligence grows.
+// Discoveries are per-NPC and NOT linked: another NPC only learns
+// it by being nearby when it happens, being told in conversation,
+// or (later) reading a written book.
 function discover(npc, key, text, gain) {
   if (npc.discoveries.includes(key)) return false;
   npc.discoveries.push(key);
@@ -2551,6 +2575,17 @@ function discover(npc, key, text, gain) {
   remember(npc, text);
   npc.justLearned = 4;
   think(npc, "💡 " + text);
+  // Witnesses nearby learn by watching.
+  for (const other of npcs) {
+    if (other === npc || other.dead || npcAge(other) < 2) continue;
+    if (Math.hypot(other.x - npc.x, other.y - npc.y) > 0.15) continue;
+    if (!other.discoveries.includes(key)) {
+      other.discoveries.push(key);
+      other.intelligence = Math.min(1000, other.intelligence + Math.round(gain / 2));
+      remember(other, `Saw ${npc.name} discover: ${text}`);
+      think(other, `So that's how ${npc.name} does it`, true);
+    }
+  }
   return true;
 }
 
