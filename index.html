@@ -36,7 +36,7 @@ const WORLD = {
 
 // Every NPC gets the full system: all bars, brain, memories,
 // discoveries, relationships. Age and colour set at spawn.
-function makeNpc(id, x, y, ageYears) {
+function makeNpc(id, x, y, ageYears, gender) {
   return { id, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
@@ -81,11 +81,12 @@ function makeNpc(id, x, y, ageYears) {
            "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
     relationships: {},   // id -> { name, value 1-10, family, metDay }
     ageDays: Math.max(0, (ageYears - 1) * 12),
+    gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
     wellFedUntil: 0 };
 }
 
 const npcs = [
-  makeNpc(1, 0.44, 0.5, 25),   // adult, regular blue
+  makeNpc(1, 0.44, 0.5, 25, "Male"),   // adult, regular blue, male
   makeNpc(2, 0.56, 0.5, 1),    // infant, light blue, needs care
 ];
 
@@ -928,7 +929,7 @@ function drawBars() {
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
     12, 404);
   ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 424);
-  ctx.fillText(`${npc.name} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 444);
+  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 444);
   ctx.shadowBlur = 0;
 }
 
@@ -2937,7 +2938,7 @@ function drawMemoriesPanel(w, h) {
   let ly = y + 14;
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 17px system-ui, sans-serif";
-  ctx.fillText(`${npc.name}, ${ageStage(npc)} age ${npcAge(npc).toFixed(1)}`, x + 16, ly); ly += 26;
+  ctx.fillText(`${npc.name}, ${npc.gender}, ${ageStage(npc)} age ${npcAge(npc).toFixed(1)}`, x + 16, ly); ly += 26;
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillStyle = "#f2c531";
   ctx.fillText(`Intelligence ${Math.round(npc.intelligence)}/1000`, x + 16, ly); ly += 20;
