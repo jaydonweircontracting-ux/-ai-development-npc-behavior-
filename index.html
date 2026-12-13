@@ -306,6 +306,43 @@ function drawBars() {
   drawBar(68, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
 }
 
+// Day/night lighting: a tint over the world that follows the clock.
+// Keyframes: [hour, red, green, blue, alpha], blended between.
+const lightKeyframes = [
+  [0,    10, 16, 60, 0.55],    // night
+  [4.5,  10, 16, 60, 0.55],
+  [6,    60, 40, 90, 0.35],    // pre-dawn
+  [7,    255, 140, 60, 0.22],  // sunrise
+  [8.5,  255, 190, 110, 0.10], // morning
+  [10,   0, 0, 0, 0],          // daylight
+  [16,   0, 0, 0, 0],
+  [17.5, 255, 170, 80, 0.12],  // evening
+  [18.5, 255, 110, 50, 0.25],  // sunset
+  [19.5, 70, 40, 100, 0.40],   // dusk
+  [20.5, 10, 16, 60, 0.55],    // night
+  [24,   10, 16, 60, 0.55],
+];
+
+function drawLighting(w, h) {
+  const hour = (gameMinutes % (24 * 60)) / 60;
+  let a = lightKeyframes[0], b = lightKeyframes[lightKeyframes.length - 1];
+  for (let i = 0; i < lightKeyframes.length - 1; i++) {
+    if (hour >= lightKeyframes[i][0] && hour <= lightKeyframes[i + 1][0]) {
+      a = lightKeyframes[i];
+      b = lightKeyframes[i + 1];
+      break;
+    }
+  }
+  const t = b[0] === a[0] ? 0 : (hour - a[0]) / (b[0] - a[0]);
+  const r = Math.round(a[1] + (b[1] - a[1]) * t);
+  const g = Math.round(a[2] + (b[2] - a[2]) * t);
+  const bl = Math.round(a[3] + (b[3] - a[3]) * t);
+  const alpha = a[4] + (b[4] - a[4]) * t;
+  if (alpha <= 0.001) return;
+  ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
+  ctx.fillRect(0, 0, w, h);
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -344,6 +381,9 @@ function draw() {
     ctx.strokeStyle = "#123a99";
     ctx.stroke();
   }
+
+  // Day/night tint over the world, under the HUD.
+  drawLighting(w, h);
 
   // Bars, top left: health, hunger, water.
   drawBars();
