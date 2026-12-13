@@ -980,7 +980,8 @@ function advanceTime(minutes) {
         // Question, reply, then vice versa: a real exchange.
         // Memories update from what they learn about each other.
         think(a, pair[0], true);
-        setTimeout(() => think(b, pair[1], true), 1400);
+        setTimeout(() => think(b, `Hmm... "${pair[0]}" What mean?`), 900);
+        setTimeout(() => think(b, pair[1], true), 2600);
         setTimeout(() => {
           const follow = conversationLines(b, a, relAB);
           think(b, follow[0], true);
