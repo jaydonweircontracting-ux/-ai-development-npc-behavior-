@@ -40,7 +40,10 @@ const npcs = [
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
     state: "idle", drinkTimer: 0,
-    inventory: { grassSeed: 0, wheat: 0 } },
+    inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0 },
+    // What this NPC knows how to do. Future NPCs can learn these.
+    knowledge: { farmWheat: true, craftBread: true, forageMushrooms: true, storeFood: true },
+    wellFedUntil: 0 },
 ];
 
 // A single line of water for a river, running across the world.
@@ -100,6 +103,39 @@ const rocks = [];
   }
 }
 
+// Mushrooms: easy-to-find food scattered in the world. Picking one
+// stores it in inventory; eating one restores some hunger.
+const mushrooms = [];
+{
+  const rand = seededRandom(2024);
+  let guard = 0;
+  while (mushrooms.length < 14 && guard++ < 1000) {
+    const x = 0.05 + rand() * 0.9;
+    const y = 0.05 + rand() * 0.9;
+    if (Math.abs(y - river.y) < 0.05) continue;
+    mushrooms.push({ x, y, scale: 0.8 + rand() * 0.5 });
+  }
+}
+
+function drawMushroom(x, y, scale) {
+  // Stem.
+  ctx.fillStyle = "#f0e6d2";
+  ctx.fillRect(x - 3 * scale, y - 6 * scale, 6 * scale, 8 * scale);
+  // Cap.
+  ctx.fillStyle = "#d63a2f";
+  ctx.beginPath();
+  ctx.arc(x, y - 6 * scale, 9 * scale, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+  // Spots.
+  ctx.fillStyle = "#ffffff";
+  for (const [dx, dy] of [[-4, -11], [3, -13], [0, -8]]) {
+    ctx.beginPath();
+    ctx.arc(x + dx * scale, y + dy * scale, 1.6 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 // Grass tufts scattered over the void.
 const grass = [];
 {
@@ -121,6 +157,7 @@ const ctx = canvas.getContext("2d");
 let gameMinutes = 8 * 60;
 let lastTick = performance.now();
 let grassGrowTimer = 0;
+let mushroomGrowTimer = 0;
 
 function clockText() {
   const total = Math.floor(gameMinutes) % (24 * 60);
@@ -202,15 +239,31 @@ function advanceTime(minutes) {
     }
   }
 
+  // Mushrooms regrow too, about one every 2 game hours.
+  mushroomGrowTimer += minutes;
+  while (mushroomGrowTimer >= 120) {
+    mushroomGrowTimer -= 120;
+    if (mushrooms.length < 18) {
+      const x = 0.05 + Math.random() * 0.9;
+      const y = 0.05 + Math.random() * 0.9;
+      if (Math.abs(y - river.y) >= 0.05) {
+        mushrooms.push({ x, y, scale: 0.8 + Math.random() * 0.5 });
+      }
+    }
+  }
+
   for (const npc of npcs) {
     if (npc.dead) continue;
     if (npc.hunger > (npc.prevHunger ?? npc.hunger) ||
         npc.water > (npc.prevWater ?? npc.water)) {
       npc.starveTimer = 0;   // ate or drank: the 24h clock resets
     }
-    const untilEmpty = Math.min(npc.hunger * 180, npc.water * 120);
+    // Bread keeps him full longer: hunger drains half as fast
+    // while well fed.
+    const hungerMinutesPerPoint = gameMinutes < npc.wellFedUntil ? 360 : 180;
+    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
-    npc.hunger = Math.max(0, npc.hunger - minutes / 180);
+    npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
     npc.water = Math.max(0, npc.water - minutes / 120);
     if (npc.hunger > 0 && npc.water > 0) {
       npc.starveTimer = 0;
@@ -368,7 +421,11 @@ function drawBars() {
   ctx.textBaseline = "middle";
   ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
   ctx.shadowBlur = 3;
-  ctx.fillText(`Seeds: ${npc.inventory.grassSeed}   Wheat: ${npc.inventory.wheat}`, 12, 104);
+  ctx.fillText(
+    `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
+    `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
+    (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
+    12, 104);
   ctx.shadowBlur = 0;
 }
 
@@ -463,8 +520,30 @@ function normalNeed(npc) {
 }
 
 function startNeed(npc, need) {
-  npc.state = need === "water" ? "toWater" : "toFood";
   npc.targetTuft = null;
+  if (need === "water") {
+    npc.state = "toWater";
+    return;
+  }
+  // Food: eat from stores first so he isn't running around
+  // sporadically. Bread when really hungry (full hunger + slow
+  // drain after), mushroom for a normal top-up, grass otherwise
+  // (grass also gives seed for the farm).
+  if (npc.hunger <= CRITICAL_THRESHOLD && npc.inventory.bread > 0) {
+    npc.state = "eatingStored";
+    npc.eatItem = "bread";
+    npc.drinkTimer = 1;
+  } else if (npc.inventory.mushroom > 0) {
+    npc.state = "eatingStored";
+    npc.eatItem = "mushroom";
+    npc.drinkTimer = 1;
+  } else if (npc.hunger <= 3 && npc.inventory.bread > 0) {
+    npc.state = "eatingStored";
+    npc.eatItem = "bread";
+    npc.drinkTimer = 1;
+  } else {
+    npc.state = "toFood";
+  }
 }
 
 function updateNpc(npc, dt, w, h) {
@@ -473,21 +552,32 @@ function updateNpc(npc, dt, w, h) {
   // Huge priority: a critical need stops the current task.
   const critical = urgentNeed(npc);
   const doingWater = npc.state === "toWater" || npc.state === "drinking";
-  const doingFood = npc.state === "toFood" || npc.state === "eating";
+  const doingFood = npc.state === "toFood" || npc.state === "eating" ||
+                    npc.state === "eatingStored";
   if (critical === "water" && !doingWater) startNeed(npc, "water");
   else if (critical === "food" && !doingFood) startNeed(npc, "food");
   else if (!critical && !doingWater && !doingFood) {
-    // Normal needs interrupt farming; farming fills idle time.
+    // Normal needs interrupt farming/crafting/foraging.
     const need = normalNeed(npc);
     if (need) {
       startNeed(npc, need);
     } else if (npc.state === "idle" || npc.state === "returning") {
-      if (crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
+      // Manage the situation and slowly improve it: harvest ripe
+      // wheat, craft stored bread, plant seeds, forage mushrooms
+      // to store for later.
+      if (npc.knowledge.farmWheat && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
         npc.state = "toHarvest";
         npc.targetCrop = null;
-      } else if (npc.inventory.grassSeed > 0 && emptyCell()) {
+      } else if (npc.knowledge.craftBread && npc.inventory.wheat >= 2) {
+        npc.state = "crafting";   // craft on the fly, no station
+        npc.drinkTimer = 2;
+      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell()) {
         npc.state = "toPlant";
         npc.targetCell = null;
+      } else if (npc.knowledge.forageMushrooms && npc.knowledge.storeFood &&
+                 npc.inventory.mushroom < 3 && mushrooms.length > 0) {
+        npc.state = "toMushroom";
+        npc.targetMushroom = null;
       }
     }
   }
@@ -576,6 +666,57 @@ function updateNpc(npc, dt, w, h) {
       npc.targetCrop = null;
       npc.state = crops.some(c => cropAgeDays(c) >= GROW_DAYS) ? "toHarvest" : "returning";
     }
+  } else if (npc.state === "eatingStored") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      if (npc.eatItem === "bread" && npc.inventory.bread > 0) {
+        // Bread: full hunger, and it drains slower afterwards.
+        npc.inventory.bread -= 1;
+        npc.hunger = npc.maxHunger;
+        npc.wellFedUntil = gameMinutes + 12 * 60;
+      } else if (npc.eatItem === "mushroom" && npc.inventory.mushroom > 0) {
+        npc.inventory.mushroom -= 1;
+        npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3);
+      }
+      npc.eatItem = null;
+      npc.state = "returning";
+    }
+  } else if (npc.state === "crafting") {
+    // Craft bread on the fly: 2 wheat becomes 1 bread, stored.
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      if (npc.inventory.wheat >= 2) {
+        npc.inventory.wheat -= 2;
+        npc.inventory.bread += 1;
+      }
+      npc.state = "returning";
+    }
+  } else if (npc.state === "toMushroom") {
+    if (!npc.targetMushroom || !mushrooms.includes(npc.targetMushroom)) {
+      let best = null, bestDist = Infinity;
+      for (const m of mushrooms) {
+        const d = Math.hypot((m.x - npc.x) * w, (m.y - npc.y) * h);
+        if (d < bestDist) { bestDist = d; best = m; }
+      }
+      npc.targetMushroom = best;
+    }
+    if (!npc.targetMushroom) {
+      npc.state = "returning";
+    } else if (moveToward(npc, npc.targetMushroom.x, npc.targetMushroom.y, dt, w, h)) {
+      npc.state = "picking";
+      npc.drinkTimer = 0.8;
+    }
+  } else if (npc.state === "picking") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      const i = mushrooms.indexOf(npc.targetMushroom);
+      if (i >= 0) {
+        mushrooms.splice(i, 1);
+        npc.inventory.mushroom += 1;   // stored for later
+      }
+      npc.targetMushroom = null;
+      npc.state = "returning";
+    }
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
       npc.state = "idle";
@@ -588,6 +729,11 @@ function npcNeedLabel(npc) {
   const bang = (v) => v <= CRITICAL_THRESHOLD ? "!!" : "!";
   if (npc.state === "toWater" || npc.state === "drinking") return "Water" + bang(npc.water);
   if (npc.state === "toFood" || npc.state === "eating") return "Food" + bang(npc.hunger);
+  if (npc.state === "eatingStored") return npc.eatItem === "bread" ? "Bread" : "Mushroom";
+  if (npc.state === "crafting") return "Crafting";
+  if (npc.state === "toPlant" || npc.state === "planting") return "Planting";
+  if (npc.state === "toHarvest" || npc.state === "harvesting") return "Harvesting";
+  if (npc.state === "toMushroom" || npc.state === "picking") return "Foraging";
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
@@ -666,6 +812,11 @@ function draw() {
     drawGrass(tuft.x * w, tuft.y * h, tuft.scale, tuft.lean);
   }
 
+  // Mushrooms.
+  for (const m of mushrooms) {
+    drawMushroom(m.x * w, m.y * h, m.scale);
+  }
+
   // River.
   drawRiver(w, h);
 
@@ -735,7 +886,7 @@ resize();
 requestAnimationFrame(tick);
 
 // Debug hook for probes.
-window.__world = { npcs, grass, river, crops };
+window.__world = { npcs, grass, river, crops, mushrooms };
 </script>
 </body>
 </html>
