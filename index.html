@@ -40,9 +40,10 @@ const npcs = [
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
     state: "idle", drinkTimer: 0,
-    inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0 },
+    inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0, logs: 0, sticks: 0, planks: 0 },
     // What this NPC knows how to do. Future NPCs can learn these.
-    knowledge: { farmWheat: true, craftBread: true, forageMushrooms: true, storeFood: true },
+    knowledge: { farmWheat: true, craftBread: true, forageMushrooms: true, storeFood: true,
+                 chopTrees: true, craftWood: true, buildHut: true },
     wellFedUntil: 0 },
 ];
 
@@ -158,6 +159,7 @@ let gameMinutes = 8 * 60;
 let lastTick = performance.now();
 let grassGrowTimer = 0;
 let mushroomGrowTimer = 0;
+let treeGrowTimer = 0;
 let ffQueue = 0;   // game minutes of fast-forward still to run
 
 function clockText() {
@@ -253,6 +255,22 @@ function advanceTime(minutes) {
       if (Math.abs(y - river.y) >= 0.05 &&
           !insideField(x, y, window.innerWidth, window.innerHeight)) {
         mushrooms.push({ x, y, scale: 0.8 + Math.random() * 0.5 });
+      }
+    }
+  }
+
+  // Trees regrow slowly so the world doesn't run out of wood:
+  // about one new tree per game day.
+  treeGrowTimer += minutes;
+  while (treeGrowTimer >= 24 * 60) {
+    treeGrowTimer -= 24 * 60;
+    if (trees.length < 16) {
+      const x = 0.06 + Math.random() * 0.88;
+      const y = 0.06 + Math.random() * 0.88;
+      if (Math.abs(y - river.y) >= 0.08 &&
+          !insideField(x, y, window.innerWidth, window.innerHeight) &&
+          !(hut && Math.hypot(x - hut.x, y - hut.y) < 0.12)) {
+        trees.push({ x, y, scale: 0.8 + Math.random() * 0.5 });
       }
     }
   }
@@ -441,6 +459,9 @@ function drawBars() {
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
     12, 104);
+  ctx.fillText(
+    `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}`,
+    12, 124);
   ctx.shadowBlur = 0;
 }
 
@@ -585,6 +606,7 @@ function healNeed(npc) {
 
 function startNeed(npc, need) {
   npc.targetTuft = null;
+  npc.insideHut = false;   // leave the hut to deal with the need
   if (need === "water") {
     npc.state = "toWater";
     return;
@@ -613,6 +635,63 @@ function startNeed(npc, need) {
   } else {
     npc.state = "toFood";
   }
+}
+
+// Curiosity: once food is secure (or he would just be relaxing),
+// he discovers trees and woodworking. Chop a tree for 4 logs,
+// craft logs into sticks and planks, build a little hut to sleep
+// in. Returns true if it set a task.
+function curiosityTask(npc, w, h) {
+  const foodSecure = npc.inventory.bread >= 6;
+  const logTarget = hut ? 8 : 14;
+  const logReserve = hut ? 4 : HUT_LOG_COST;
+  if (foodSecure && npc.knowledge.buildHut && !hut && npc.inventory.logs >= HUT_LOG_COST) {
+    npc.state = "toBuild";
+    return true;
+  }
+  if ((foodSecure || npc.state === "idle") && npc.knowledge.chopTrees &&
+      npc.inventory.logs < logTarget &&
+      trees.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
+    npc.state = "toTree";
+    npc.targetTree = null;
+    return true;
+  }
+  if (foodSecure && npc.knowledge.craftWood && npc.inventory.logs > logReserve) {
+    if (npc.inventory.sticks < 8) {
+      npc.state = "craftingWood";
+      npc.craftItem = "sticks";
+      npc.drinkTimer = 2;
+      return true;
+    }
+    if (npc.inventory.planks < 8) {
+      npc.state = "craftingWood";
+      npc.craftItem = "planks";
+      npc.drinkTimer = 2;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Pick a hut spot near home: clear of the field, trees, rocks,
+// mushrooms and the river, on his side of the water.
+function pickHutSite(npc, w, h) {
+  const candidates = [
+    [0, -0.14], [-0.16, -0.10], [0.16, -0.10], [-0.16, 0.06],
+    [0.16, 0.06], [0, 0.12], [-0.28, -0.16], [0.28, -0.16],
+  ];
+  for (const [dx, dy] of candidates) {
+    const x = npc.homeX + dx, y = npc.homeY + dy;
+    if (x * w < 40 || x * w > w - 40 || y * h < 140 || y * h > h - 60) continue;
+    if (y * h > riverYAt(x * w, h) - river.width / 2 - 50) continue;
+    if (insideField(x, y, w, h)) continue;
+    const clear = (ox, oy, r) => Math.hypot((ox - x) * w, (oy - y) * h) > r;
+    if (!trees.every(t => clear(t.x, t.y, 55))) continue;
+    if (!rocks.every(r => clear(r.x, r.y, 45))) continue;
+    if (!mushrooms.every(m => clear(m.x, m.y, 35))) continue;
+    return { x, y };
+  }
+  return null;
 }
 
 function isBedtime() {
@@ -670,6 +749,9 @@ function updateNpc(npc, dt, w, h) {
                  mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
         npc.state = "toMushroom";
         npc.targetMushroom = null;
+      } else if (curiosityTask(npc, w, h)) {
+        // Curiosity, when relaxing or food is secure: discover
+        // trees, chop logs, craft sticks and planks, build a hut.
       } else if (npc.state === "idle") {
         // Nothing pressing: wander around home and relax.
         npc.state = "wandering";
@@ -863,20 +945,86 @@ function updateNpc(npc, dt, w, h) {
       npc.state = (npc.inventory.mushroom < mushroomTarget(npc) && mushrooms.length > 0)
         ? "toMushroom" : "returning";
     }
+  } else if (npc.state === "toTree") {
+    if (!npc.targetTree || !trees.includes(npc.targetTree)) {
+      let best = null, bestDist = Infinity;
+      for (const t of trees) {
+        if (!sameSideOfRiver(npc, t.x, t.y, w, h)) continue;
+        const d = Math.hypot((t.x - npc.x) * w, (t.y - npc.y) * h);
+        if (d < bestDist) { bestDist = d; best = t; }
+      }
+      npc.targetTree = best;
+    }
+    if (!npc.targetTree) {
+      npc.state = "returning";
+    } else if (moveToward(npc, npc.targetTree.x, npc.targetTree.y, dt, w, h)) {
+      npc.state = "chopping";
+      npc.drinkTimer = 3;
+    }
+  } else if (npc.state === "chopping") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      // The tree disappears; he gets 4 logs.
+      const i = trees.indexOf(npc.targetTree);
+      if (i >= 0) {
+        trees.splice(i, 1);
+        npc.inventory.logs += 4;
+      }
+      npc.targetTree = null;
+      npc.state = "returning";
+    }
+  } else if (npc.state === "craftingWood") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      if (npc.inventory.logs > 0) {
+        npc.inventory.logs -= 1;
+        if (npc.craftItem === "sticks") npc.inventory.sticks += 4;
+        else npc.inventory.planks += 2;
+      }
+      npc.craftItem = null;
+      npc.state = "returning";
+    }
+  } else if (npc.state === "toBuild") {
+    if (!npc.buildSite) npc.buildSite = pickHutSite(npc, w, h);
+    if (!npc.buildSite) {
+      npc.state = "returning";
+    } else if (moveToward(npc, npc.buildSite.x, npc.buildSite.y + 0.035, dt, w, h)) {
+      npc.state = "building";
+      npc.drinkTimer = 10;
+    }
+  } else if (npc.state === "building") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      if (npc.inventory.logs >= HUT_LOG_COST && npc.buildSite) {
+        npc.inventory.logs -= HUT_LOG_COST;
+        hut = npc.buildSite;
+      }
+      npc.buildSite = null;
+      npc.state = "returning";
+    }
   } else if (npc.state === "toRest") {
-    if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
+    const door = hutDoor();
+    const tx = door ? door.x : npc.homeX;
+    const ty = door ? door.y : npc.homeY;
+    if (moveToward(npc, tx, ty, dt, w, h)) {
       npc.state = "resting";
+      npc.insideHut = !!hut;
     }
   } else if (npc.state === "resting") {
-    // Rest at home until healed back up. If food or water drops
-    // out of healing range, get up and top up. Critical needs
-    // interrupt in the decision above.
+    // Rest at home (in the hut if built) until healed back up.
+    // If food or water drops out of healing range, get up and
+    // top up. Critical needs interrupt in the decision above.
     if (npc.health >= 7 || npc.hunger < 8 || npc.water < 8) {
+      npc.insideHut = false;
       npc.state = "idle";
     }
   } else if (npc.state === "toBed") {
-    if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
+    const door = hutDoor();
+    const tx = door ? door.x : npc.homeX;
+    const ty = door ? door.y : npc.homeY;
+    if (moveToward(npc, tx, ty, dt, w, h)) {
       npc.state = "sleeping";
+      npc.insideHut = !!hut;   // enter the hut for the night
       if (!npc.wakeAt || gameMinutes >= npc.wakeAt) {
         npc.wakeAt = gameMinutes + 8 * 60;   // 8 hours of sleep
       }
@@ -884,6 +1032,7 @@ function updateNpc(npc, dt, w, h) {
   } else if (npc.state === "sleeping") {
     if (gameMinutes >= npc.wakeAt) {
       npc.wakeAt = null;
+      npc.insideHut = false;   // leave the hut in the morning
       npc.state = "idle";
     }
     // A critical need wakes him early (handled in the decision).
@@ -926,6 +1075,10 @@ function npcNeedLabel(npc) {
   if (npc.state === "toBed") return "Bedtime";
   if (npc.state === "sleeping") return "Sleeping";
   if (npc.state === "toRest" || npc.state === "resting") return "Resting";
+  if (npc.state === "toTree") return "Curious";
+  if (npc.state === "chopping") return "Chopping";
+  if (npc.state === "craftingWood") return npc.craftItem === "sticks" ? "Crafting sticks" : "Crafting planks";
+  if (npc.state === "toBuild" || npc.state === "building") return "Building hut";
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
@@ -1072,6 +1225,37 @@ function drawCrops(w, h) {
   }
 }
 
+// The hut: built from logs once food is secure. He enters it to
+// sleep and rest, and leaves in the morning.
+let hut = null;   // { x, y } fractions, door at bottom centre
+const HUT_LOG_COST = 10;
+
+function hutDoor() {
+  return hut ? { x: hut.x, y: hut.y + 0.035 } : null;
+}
+
+function drawHut(w, h) {
+  if (!hut) return;
+  const x = hut.x * w, y = hut.y * h;
+  // Walls.
+  ctx.fillStyle = "#a9743f";
+  ctx.fillRect(x - 24, y - 6, 48, 34);
+  ctx.strokeStyle = "#7a4a21";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x - 24, y - 6, 48, 34);
+  // Roof.
+  ctx.fillStyle = "#7a4a21";
+  ctx.beginPath();
+  ctx.moveTo(x - 30, y - 6);
+  ctx.lineTo(x, y - 34);
+  ctx.lineTo(x + 30, y - 6);
+  ctx.closePath();
+  ctx.fill();
+  // Door.
+  ctx.fillStyle = "#4a2f16";
+  ctx.fillRect(x - 7, y + 6, 14, 22);
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -1106,27 +1290,35 @@ function draw() {
     drawTree(tree.x * w, tree.y * h, tree.scale);
   }
 
-  // NPCs: blue dots, grey when dead.
+  // Hut.
+  drawHut(w, h);
+
+  // NPCs: blue dots, grey when dead. Inside the hut, the dot is
+  // hidden and only the label shows over the roof.
   for (const npc of npcs) {
     const x = npc.x * w;
     const y = npc.y * h;
-    ctx.beginPath();
-    ctx.arc(x, y, npc.radius, 0, Math.PI * 2);
-    ctx.fillStyle = npc.dead ? "#8a8d91" : npc.color;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
-    ctx.stroke();
-    // Need label above the dot.
+    if (!npc.insideHut) {
+      ctx.beginPath();
+      ctx.arc(x, y, npc.radius, 0, Math.PI * 2);
+      ctx.fillStyle = npc.dead ? "#8a8d91" : npc.color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
+      ctx.stroke();
+    }
+    // Need label above the dot (or over the hut roof).
     const label = npcNeedLabel(npc);
     if (label) {
+      const lx = npc.insideHut && hut ? hut.x * w : x;
+      const ly = npc.insideHut && hut ? hut.y * h - 38 : y - npc.radius - 4;
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 15px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
       ctx.shadowBlur = 3;
-      ctx.fillText(label, x, y - npc.radius - 4);
+      ctx.fillText(label, lx, ly);
       ctx.shadowBlur = 0;
     }
   }
@@ -1174,7 +1366,8 @@ resize();
 requestAnimationFrame(tick);
 
 // Debug hook for probes.
-window.__world = { npcs, grass, river, crops, mushrooms, FIELD, cellBlocked,
+window.__world = { npcs, grass, river, crops, mushrooms, trees, FIELD, cellBlocked,
+                   get hut() { return hut; },
                    get minutes() { return gameMinutes; },
                    get ffQueue() { return ffQueue; } };
 </script>
