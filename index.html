@@ -860,6 +860,25 @@ function advanceTime(minutes) {
       const a = npcs[i], b = npcs[j];
       if (a.dead || b.dead || a.talkCooldown > 0 || b.talkCooldown > 0) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
+      // Cave people inspect each other first: cautious circling
+      // and sniffing before any talk or wandering off together.
+      if (!a.inspectedPeople?.[b.id] || !b.inspectedPeople?.[a.id]) {
+        a.inspectedPeople = a.inspectedPeople || {};
+        b.inspectedPeople = b.inspectedPeople || {};
+        if (!a.inspectedPeople[b.id]) {
+          a.inspectedPeople[b.id] = true;
+          think(a, "🤔🧐 Who is this? Safe?");
+          remember(a, `Inspected ${b.name} carefully`);
+          a.talkCooldown = 30;
+        }
+        if (!b.inspectedPeople[a.id]) {
+          b.inspectedPeople[a.id] = true;
+          think(b, "🤔🧐 Stranger... watch them");
+          remember(b, `Inspected ${a.name} carefully`);
+          b.talkCooldown = 30;
+        }
+        continue;
+      }
       const compatibility = 10 - Math.abs(a.personality - b.personality);
       // First talk adds them to each other's friend list with a
       // relationship bar 1-10 that moves with every talk.
