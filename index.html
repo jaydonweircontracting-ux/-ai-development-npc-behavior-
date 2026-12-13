@@ -187,7 +187,7 @@ function drawGrass(x, y, scale, lean) {
 }
 
 function drawBar(y, value, max, color, label) {
-  const x = 44, w = 160, h = 20;
+  const x = 76, w = 160, h = 20;
   // Label beside the bar.
   if (label) {
     ctx.fillStyle = "#ffffff";
@@ -228,8 +228,8 @@ function drawBar(y, value, max, color, label) {
 function drawBars() {
   const npc = npcs[0];
   drawBar(12, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
-  drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e");   // hunger, orange
-  drawBar(68, npc.water, npc.maxWater, "#2f7fe0");     // water, blue
+  drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
+  drawBar(68, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
 }
 
 function draw() {
