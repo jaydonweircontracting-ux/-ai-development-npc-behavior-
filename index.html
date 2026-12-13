@@ -1119,6 +1119,7 @@ function fireTask(npc, w, h) {
 }
 
 function mineStoneTask(npc, w, h) {
+  if (npc.fear >= 9 && npc.warmth > 3) return false;   // too scared to mine yet
   if (npc.intelligence < 250 || !npc.inspected || !npc.inspected.rock) return false;   // inspect a rock first
   if (npc.energy < 1 && npc.warmth > 3) return false;   // too tired for heavy work
   if (!rocks.some(r => sameSideOfRiver(npc, r.x, r.y, w, h))) return false;
@@ -1145,6 +1146,7 @@ function sticksTask(npc, w, h) {
 // The want for a house is there from the start, after food and
 // survival: chop logs, then build the hut.
 function houseTask(npc, w, h) {
+  if (npc.fear >= 9) return false;   // too scared for big work yet
   if (hut || !npc.knowledge.buildHut) return false;
   if (npc.energy < 1) return false;   // too tired to chop/build
   if (npc.inventory.logs >= HUT_LOG_COST) {
@@ -1553,9 +1555,12 @@ function updateNpc(npc, dt, w, h) {
     const t = npc.inspectTarget;
     if (!t) {
       npc.state = "returning";
-    } else if (moveToward(npc, t.x, t.y, dt, w, h)) {
+    } else if (moveToward(npc, t.x, t.y, dt, w, h,
+                          WALK_SPEED * (npc.fear >= 7 ? 0.5 : 1))) {
+      // Scared NPCs approach new things slowly the first time.
       npc.state = "inspecting";
-      npc.drinkTimer = 2;
+      npc.drinkTimer = 2 * (1 + npc.fear / 10);
+      if (npc.fear >= 7) think(npc, "Careful... what is it?");
     }
   } else if (npc.state === "inspecting") {
     npc.drinkTimer -= dt * workRate(npc);
@@ -1667,7 +1672,7 @@ function updateNpc(npc, dt, w, h) {
     if (npc.drinkTimer <= 0) {
       npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // drinking fills it
       npc.energy -= 0.5;   // getting water costs energy, drinking gives some back
-      discover(npc, "water", "Found drinking water in the river", 10); learn(npc, 2);
+      discover(npc, "water", "Found drinking water in the river", 10); learn(npc, 2); injuryRoll(npc, 0.03, "getting water");
       // Efficient: already out for water, so top up food too if
       // it's getting low, instead of a separate trip later. If
       // hunger is decent, don't bother.
@@ -1762,7 +1767,7 @@ function updateNpc(npc, dt, w, h) {
         crops.splice(i, 1);
         npc.inventory.wheat += 1;
         npc.energy -= 1;   // harvesting 1 wheat costs 1 energy
-        discover(npc, "wheat", "Harvested wheat", 15); learn(npc, 5);
+        discover(npc, "wheat", "Harvested wheat", 15); learn(npc, 5); injuryRoll(npc, 0.03, "harvesting");
       }
       npc.targetCrop = null;
       npc.state = (npc.energy >= 1 && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) ? "toHarvest" : "returning";
@@ -1786,7 +1791,7 @@ function updateNpc(npc, dt, w, h) {
       npc.targetTuft = null;
       npc.inventory.grassSeed += 1;
       npc.energy -= 1;   // getting a seed costs 1 energy
-      learn(npc, 2);
+      learn(npc, 2); injuryRoll(npc, 0.02, "gathering seeds");
       // Collect multiple seeds first, then plant them all in one
       // trip. Gather until he can fill the field (or the stockpile
       // is full), chaining tuft to tuft without going home.
@@ -1881,7 +1886,7 @@ function updateNpc(npc, dt, w, h) {
         mushrooms.splice(i, 1);
         npc.inventory.mushroom += 1;   // stored for later
         npc.energy -= 1;   // picking a mushroom costs 1 energy
-        discover(npc, "mushrooms", "Found mushrooms to eat", 10); learn(npc, 3);
+        discover(npc, "mushrooms", "Found mushrooms to eat", 10); learn(npc, 3); injuryRoll(npc, 0.03, "picking mushrooms");
       }
       npc.targetMushroom = null;
       // Batch the basic store in one trip; beyond that, back to
@@ -1915,7 +1920,7 @@ function updateNpc(npc, dt, w, h) {
         rocks.splice(i, 1);
         npc.inventory.stone += 2;
         npc.energy -= 1;   // mining stone costs 1 energy
-        discover(npc, "stone", "Mined stone from a rock", 20); learn(npc, 8);
+        discover(npc, "stone", "Mined stone from a rock", 20); learn(npc, 8); injuryRoll(npc, 0.08, "mining");
         if (Math.random() < 0.15 + smarts(npc) * 0.04) { npc.inventory.flint += 1; discover(npc, "flint", "Found flint in the stone", 30); }
       }
       npc.targetRock = null;
@@ -1989,7 +1994,7 @@ function updateNpc(npc, dt, w, h) {
         trees.splice(i, 1);
         npc.inventory.logs += 4;
         npc.energy -= 1;   // chopping a tree costs 1 energy
-        discover(npc, "logs", "Chopped a tree, got logs", 20); learn(npc, 8);
+        discover(npc, "logs", "Chopped a tree, got logs", 20); learn(npc, 8); injuryRoll(npc, 0.08, "chopping");
       }
       npc.targetTree = null;
       npc.state = "returning";
@@ -2674,6 +2679,22 @@ function thoughtFor(npc, state) {
   else if (npc.personality >= 8 && Math.random() < 0.4) text += "!";
   if (npc.fear >= 8 && Math.random() < 0.3) text += " ...scary.";
   return text;
+}
+
+// Gathering can hurt: small chance per action to take damage,
+// which raises fear and slows discovery.
+function injuryRoll(npc, chance, what) {
+  if (Math.random() < chance) {
+    npc.health = Math.max(1, npc.health - 1);
+    npc.fear = Math.min(10, npc.fear + 1);
+    npc.bodyHealth = Math.max(0, npc.bodyHealth - 0.5);
+    think(npc, `Ow! Hurt myself ${what}`);
+    remember(npc, `Hurt myself ${what}`);
+    return true;
+  }
+  // Successful actions make him braver over time.
+  npc.fear = Math.max(1, npc.fear - 0.05);
+  return false;
 }
 
 function draw() {
