@@ -3286,7 +3286,9 @@ function draw() {
       ctx.fillText(label, lx, ly);
       ctx.shadowBlur = 0;
     }
-    // Thought bubble above the label: his internal dialogue.
+    // Thought bubble above the label: yellow internal thoughts
+    // are private — other NPCs cannot see or react to them.
+    // Only white conversation bubbles are heard.
     if (npc.thought && performance.now() < (npc.thoughtRealUntil || 0) && !npc.dead) {
       ctx.font = "13px system-ui, sans-serif";
       const tw = ctx.measureText(npc.thought).width + 18;
