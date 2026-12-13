@@ -736,6 +736,10 @@ function advanceTime(minutes) {
       (npc.feeling <= 3 ? 2 : 0) + (npc.fear >= 8 ? 1 : 0)));
     npc.anger = Math.max(1, Math.min(10, (npc.anger ?? 1) +
       (angerTarget - (npc.anger ?? 1)) * minutes / 60));
+    // Neural connections: empathy drives care, chat drives
+    // language, anger slows learning, safety drives feeling.
+    if ((npc.empathy ?? 10) >= 8 && npcAge(npc) >= 13) npc.feeling = Math.min(10, npc.feeling + minutes / 600);
+    if ((npc.anger ?? 1) >= 8) npc.intelligence = Math.max(1, npc.intelligence - minutes / 300);
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
