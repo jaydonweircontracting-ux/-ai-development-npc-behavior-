@@ -1403,7 +1403,7 @@ function updateNpc(npc, dt, w, h) {
         y: Math.max(0.05, Math.min(0.6, npc.y + (npc.y - p.y) * 3)),
       };
       npc.drinkTimer = 0;
-    } else if (npc.energy <= 3 && !isBedtime() &&
+    } else if (npc.energy <= 1.5 && !isBedtime() &&
                npc.hunger > 4 && npc.water > 4 && npc.warmth > 4) {
       // Tired mid-day: take a break and rest to regain energy
       // slowly. It costs time and efficiency, but pushing on
@@ -1562,7 +1562,7 @@ function updateNpc(npc, dt, w, h) {
     // Resting where he is: energy comes back slowly, about 1
     // per game hour. He gets bored and paces in one spot, which
     // burns some of that energy back off.
-    npc.energy = Math.min(npc.energyCap, npc.energy + dt / 45);
+    npc.energy = Math.min(npc.energyCap, npc.energy + dt / 30);
     if (!npc.paceTarget || Math.hypot(npc.paceTarget.x - npc.x, npc.paceTarget.y - npc.y) < 0.01) {
       npc.paceTarget = {
         x: npc.homeX + (Math.random() * 0.06 - 0.03),
@@ -1570,7 +1570,7 @@ function updateNpc(npc, dt, w, h) {
       };
     }
     moveToward(npc, npc.paceTarget.x, npc.paceTarget.y, dt, w, h, 18);
-    if (npc.energy >= 5) npc.state = "idle";
+    if (npc.energy >= 4) npc.state = "idle";
   } else if (npc.state === "toInspect") {
     // Walk to the thing and inspect it to learn about it.
     const t = npc.inspectTarget;
