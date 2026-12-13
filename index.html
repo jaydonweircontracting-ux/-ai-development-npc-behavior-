@@ -879,13 +879,13 @@ function advanceTime(minutes) {
           a.inspectedPeople[b.id] = true;
           think(a, "🤔🧐 Who is this? Safe?");
           remember(a, `Inspected ${b.name} carefully`);
-          a.talkCooldown = 30;
+          a.talkCooldown = 5;   // stay and try to communicate
         }
         if (!b.inspectedPeople[a.id]) {
           b.inspectedPeople[a.id] = true;
           think(b, "🤔🧐 Stranger... watch them");
           remember(b, `Inspected ${a.name} carefully`);
-          b.talkCooldown = 30;
+          b.talkCooldown = 5;
         }
         continue;
       }
@@ -1035,8 +1035,8 @@ function advanceTime(minutes) {
         think(a, `I love you, ${b.name} ❤️`, true);
         setTimeout(() => think(b, `I love you too ❤️`, true), 1200);
       }
-      a.talkCooldown = 90;
-      b.talkCooldown = 90;
+      a.talkCooldown = a.language < 20 ? 15 : 90;
+      b.talkCooldown = b.language < 20 ? 15 : 90;
     }
   }
 }
