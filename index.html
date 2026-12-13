@@ -836,6 +836,7 @@ function advanceTime(minutes) {
         parent.vitality = Math.max(5, parent.vitality - 20);
         parent.griefUntil = gameMinutes + 30 * 1440;
         parent.lostChild = npc.name;
+        parent.empathy = Math.max(0, (parent.empathy ?? 10) - 3);
         remember(parent, `${npc.name} died. I failed my child`);
         think(parent, `No... ${npc.name}... 😭`);
       }
@@ -1211,6 +1212,7 @@ function drawBars() {
   drawBar(320, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
   drawBar(348, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
   drawBar(376, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
+  drawBar(404, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
