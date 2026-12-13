@@ -137,6 +137,51 @@ function drawClock(w) {
   ctx.fillText(text, w - 20, 25);
 }
 
+// Fast-forward buttons under the clock: +1h, +4h, +10h.
+const ffButtons = [
+  { label: "+1h", hours: 1 },
+  { label: "+4h", hours: 4 },
+  { label: "+10h", hours: 10 },
+];
+
+function ffButtonRects(w) {
+  const bw = 52, bh = 32, gap = 6;
+  const totalW = ffButtons.length * bw + (ffButtons.length - 1) * gap;
+  const startX = w - 12 - totalW;
+  return ffButtons.map((b, i) => ({
+    ...b,
+    x: startX + i * (bw + gap),
+    y: 46,
+    w: bw,
+    h: bh,
+  }));
+}
+
+function drawFastForward(w) {
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const b of ffButtonRects(w)) {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 1);
+  }
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  for (const b of ffButtonRects(window.innerWidth)) {
+    if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
+        e.clientY >= b.y && e.clientY <= b.y + b.h) {
+      gameMinutes += b.hours * 60;
+      draw();
+      break;
+    }
+  }
+});
+
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   canvas.width = Math.round(window.innerWidth * dpr);
@@ -303,8 +348,9 @@ function draw() {
   // Bars, top left: health, hunger, water.
   drawBars();
 
-  // World clock, top right.
+  // World clock, top right, with fast-forward buttons under it.
   drawClock(w);
+  drawFastForward(w);
 }
 
 function tick(now) {
