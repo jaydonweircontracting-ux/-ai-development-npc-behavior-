@@ -1347,10 +1347,16 @@ function updateNpc(npc, dt, w, h) {
     } else {
       npc.insideHut = false;
     }
-    if ((npc.hunger <= 5 || npc.water <= 5 || npc.bathroom >= 7) &&
-        gameMinutes >= (npc.cryUntil || 0)) {
-      think(npc, "😭 Waaah!");
+    const needsParent = npc.hunger <= 5 || npc.water <= 5 ||
+                        npc.bathroom >= 7 || npc.feeling <= 3;
+    if (needsParent && gameMinutes >= (npc.cryUntil || 0)) {
+      think(npc, npc.bathroom >= 7 ? "😭 Shit! Waaah!" :
+                 npc.hunger <= 5 ? "😭 Food! Waaah!" :
+                 npc.water <= 5 ? "😭 Water! Waaah!" : "😭 Attention! Waaah!");
       npc.cryUntil = gameMinutes + 5;
+      npc.crying = true;
+    } else if (!needsParent) {
+      npc.crying = false;
     } else if (Math.random() < dt / 120) {
       // Random gibberish.
       const baby = ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Goo goo gaga"];
@@ -1402,7 +1408,7 @@ function updateNpc(npc, dt, w, h) {
   else if (!critical && npc.state !== "toCare" && npc.state !== "caring" &&
            npcs.some(o => o !== npc && npcAge(o) < 2 &&
                           (o.hunger <= (o.parentId === npc.id ? 6 : 5) ||
-                           o.water <= 5 || o.bathroom >= 7))) {
+                           o.water <= 5 || o.bathroom >= 7 || o.crying))) {
     // Take care of the infant: feed, water, clean.
     npc.state = "toCare";
     think(npc, "My baby is crying!");
@@ -1587,6 +1593,7 @@ function updateNpc(npc, dt, w, h) {
     if (npc.drinkTimer <= 0) {
       const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
       if (baby) {
+        const changedDiaper = baby.bathroom >= 7;
         if (baby.hunger <= 5) {
           if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
@@ -1605,7 +1612,14 @@ function updateNpc(npc, dt, w, h) {
           npc.handsDirty = true;
           think(npc, `Changed ${baby.name}`, true);
         }
-        baby.feeling = Math.min(10, baby.feeling + 1);
+        baby.feeling = Math.min(10, baby.feeling + 1.5);
+        baby.crying = false;
+        // Care costs the parent: energy and patience.
+        npc.energy = Math.max(0, npc.energy - 0.5);
+        npc.feeling = Math.max(1, npc.feeling - 0.3);
+        npc.bathroom = Math.min(10, npc.bathroom + 0.5);
+        think(npc, changedDiaper ? "All changed. Need to wash my hands" :
+                   "There there, you're okay", true);
         remember(npc, `Took care of ${baby.name}`);
       }
       npc.state = "returning";
