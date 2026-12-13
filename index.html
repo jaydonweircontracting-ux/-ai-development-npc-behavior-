@@ -3252,9 +3252,8 @@ function think(npc, text, conversation = false) {
     text = baby[Math.floor(Math.random() * baby.length)];
   }
   if (!conversation && npcAge(npc) >= 4 && (npc.language || 0) < 20 &&
-      npc.state !== "inspecting" && !text.startsWith("💡")) {
-    // Internal thoughts are caveman until words are learned.
-    // Inspection thoughts stay fluent so you can follow learning.
+      !text.startsWith("💡")) {
+    // Yellow monologue is gibberish until they learn to talk.
     const grunt = ["Hrmph...", "Unga?", "Ooh!", "Bonga...", "Hmm unga", "Grr"];
     text = grunt[Math.floor(Math.random() * grunt.length)];
   }
