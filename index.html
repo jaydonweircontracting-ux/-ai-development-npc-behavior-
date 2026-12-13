@@ -872,8 +872,16 @@ function advanceTime(minutes) {
           const follow = conversationLines(b, a, relAB);
           think(b, follow[0], true);
           setTimeout(() => think(a, follow[1], true), 1400);
-          remember(a, `Talked with ${b.name} about life`);
-          remember(b, `Talked with ${a.name} about life`);
+          // Communication logs: remember who said what, so
+          // conversations build and grow over years.
+          a.commLog = a.commLog || [];
+          b.commLog = b.commLog || [];
+          a.commLog.push({ with: b.name, said: pair[0], heard: pair[1] });
+          b.commLog.push({ with: a.name, said: pair[1], heard: pair[0] });
+          if (a.commLog.length > 40) a.commLog.shift();
+          if (b.commLog.length > 40) b.commLog.shift();
+          remember(a, `Talked with ${b.name}: "${pair[1]}"`);
+          remember(b, `Talked with ${a.name}: "${pair[0]}"`);
         }, 3000);
       }
       // Conversation shares knowledge: each may teach the other
@@ -2962,7 +2970,7 @@ function discover(npc, key, text, gain) {
   if (npc.discoveries.includes(key)) return false;
   npc.discoveries.push(key);
   npc.intelligence = Math.min(1000, npc.intelligence + gain);
-  npc.language = Math.min(100, (npc.language || 0) + 2);   // new things need new words
+  npc.language = Math.min(100, (npc.language || 0) + 0.3);   // new things need new words, slowly
   remember(npc, text);
   npc.justLearned = 4;
   think(npc, "💡 " + text);
@@ -3113,12 +3121,19 @@ function think(npc, text, conversation = false) {
     // Language is learned, not automatic: caveman grunts first,
     // then simple words, then fluent speech.
     if (npc.language < 20) {
-      const grunt = ["Oonga boonga!", "Unga!", "Hrmph", "Ooh ooh!", "Bonga!", "👋 Unga unga"];
-      text = grunt[Math.floor(Math.random() * grunt.length)];
+      // Caveman words mean things: unga = come here, bonga = food,
+      // wata = water, oonga = danger, boonga = good/friend.
+      const lower = text.toLowerCase();
+      text = lower.includes("food") || lower.includes("hungry") || lower.includes("eat") ? "Bonga! 🍖"
+        : lower.includes("water") || lower.includes("drink") || lower.includes("thirsty") ? "Wata! 💧"
+        : lower.includes("come") || lower.includes("here") || lower.includes("together") ? "Unga! 👋"
+        : lower.includes("danger") || lower.includes("scared") || lower.includes("back off") ? "Oonga!! ⚠️"
+        : lower.includes("love") || lower.includes("friend") || lower.includes("good") ? "Boonga ❤️"
+        : ["Oonga boonga!", "Unga?", "Hrmph", "Ooh ooh!"][Math.floor(Math.random() * 4)];
     } else if (npc.language < 50) {
       text = text.split(" ").slice(0, 3).join(" ") + "...";
     }
-    npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 1.5);
+    npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 0.08);
   }
   npc.thought = text;
   npc.thoughtUntil = gameMinutes + 3;
