@@ -421,20 +421,23 @@ function conversationLines(a, b, relAB) {
   }
   if (a.hunger <= 5) topics.push(["I'm getting hungry. Any food stored?", "Check the mushrooms"]);
   if (a.water <= 5) topics.push(["Thirsty work today", "River's right there"]);
-  if (a.warmth <= 5) topics.push(["It's freezing tonight", "Fire helps. Stay close"]);
+  if (a.warmth <= 5) topics.push(["It's freezing tonight", campfire ? "Fire helps. Stay close" : "Stay close. Share warmth"]);
   if (a.energy <= 3) topics.push(["I'm exhausted", "Rest. I'll keep watch"]);
   if (a.fear >= 7) topics.push(["Something out there scares me", "Stay near home"]);
   if (hour < 10) topics.push(["Morning. What's the plan today?", "Food first, then work"]);
   if (hour >= 18) topics.push(["Getting dark soon", "Let's finish up and rest"]);
   if (campfire) topics.push(["The fire makes nights bearable", "Best thing we ever made"]);
   if (hut) topics.push(["The hut keeps the cold out", "We should build another room"]);
-  else topics.push(["We need a proper shelter", "Logs first. Then we build"]);
+  else if (a.discoveries.includes("hut")) topics.push(["We need a proper shelter", "Logs first. Then we build"]);
   if (relAB >= 7) topics.push(["Glad you're here. I mean it", "Same. We survive together"],
                                ["Remember when we first met?", "Oonga boonga days 😄"]);
   if (relAB <= 3) topics.push(["You took more than your share", "I worked for it"],
                                ["We need to talk about yesterday", "Not now"]);
-  topics.push(["What do you think is beyond the river?", "One day we'll find out"],
-              ["The wheat's coming along", "Bread soon, if the crops live"]);
+  topics.push(["What do you think is beyond the river?", "One day we'll find out"]);
+  // Only talk about what they know: no bread/wheat/fire/hut
+  // talk before those discoveries exist.
+  if (a.discoveries.includes("wheat") && crops.length)
+    topics.push(["The wheat's coming along", "Bread soon, if the crops live"]);
   const key = `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`;
   conversationHistory[key] = conversationHistory[key] || [];
   const fresh = topics.filter(t => !conversationHistory[key].includes(t[0]));
