@@ -299,11 +299,23 @@ function drawTemp(w) {
   ctx.shadowBlur = 0;
 }
 
+// Calendar starts June 1, Year 0001 BC. 30-day months.
+function dateText() {
+  const months = ["January","February","March","April","May","June",
+                  "July","August","September","October","November","December"];
+  const days = Math.floor(gameMinutes / 1440);
+  const dayOfYear = (151 + days) % 360;   // June 1 = day 151
+  const year = 1 + Math.floor((151 + days) / 360);
+  const month = months[Math.floor(dayOfYear / 30)];
+  const day = dayOfYear % 30 + 1;
+  return `${month} ${day}, Year ${String(year).padStart(4, "0")} BC`;
+}
+
 function drawClock(w) {
   ctx.font = "bold 20px system-ui, sans-serif";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  const text = clockText();
+  const text = dateText() + "  " + clockText();
   const tw = ctx.measureText(text).width;
   ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
   ctx.beginPath();
