@@ -115,6 +115,7 @@ npcs[0].memories.push({ day: 1, text: `A small crying thing is near. What is it?
 let selectedNpc = npcs[0];
 for (const npc of npcs) {
   npc.chatty = 1 + Math.floor(Math.random() * 10);
+  npc.evil = 1 + Math.floor(Math.random() * 10);   // 1 angel, 10 super evil
   npc.feeling = Math.max(1, Math.min(10, 3 + npc.personality * 0.5));
   npc.dialogueStyle = npc.personality <= 3 ? "grumpy"
                     : npc.personality <= 6 ? "plain" : "cheerful";
@@ -878,6 +879,7 @@ function advanceTime(minutes) {
     if (!victim) continue;
     victim.health = Math.max(0, victim.health - 3);
     npc.empathy = Math.max(0, (npc.empathy ?? 10) - 2);
+    npc.evil = Math.min(10, (npc.evil ?? 5) + 1);
     think(npc, "😠 Survival first...", true);
     remember(npc, `Attacked ${victim.name} while starving`);
     if (victim.health <= 0) {
@@ -1322,6 +1324,7 @@ function drawBars() {
   drawBar(404, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
   drawBar(432, npc.chatty ?? 5, 10, "#81c784", "Chat");
   drawBar(460, npc.anger ?? 1, 10, "#e53935", "Anger");
+  drawBar(488, npc.evil ?? 5, 10, "#212121", "Evil");
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
