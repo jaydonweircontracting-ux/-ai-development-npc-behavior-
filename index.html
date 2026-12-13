@@ -250,11 +250,12 @@ const tempKeyframes = [
 
 function areaTemp() {
   const hour = (gameMinutes % (24 * 60)) / 60;
+  const seasonOffset = { Winter: -12, Spring: -2, Summer: 6, Fall: -4 }[season()];
   for (let i = 0; i < tempKeyframes.length - 1; i++) {
     const [h1, t1] = tempKeyframes[i];
     const [h2, t2] = tempKeyframes[i + 1];
     if (hour >= h1 && hour <= h2) {
-      return t1 + (t2 - t1) * (hour - h1) / (h2 - h1);
+      return t1 + (t2 - t1) * (hour - h1) / (h2 - h1) + seasonOffset;
     }
   }
   return 18;
@@ -308,7 +309,15 @@ function dateText() {
   const year = 1 + Math.floor((151 + days) / 360);
   const month = months[Math.floor(dayOfYear / 30)];
   const day = dayOfYear % 30 + 1;
-  return `${month} ${day}, Year ${String(year).padStart(4, "0")} BC`;
+  return `${month} ${day}, Year ${String(year).padStart(4, "0")} BC · ${season()}`;
+}
+
+function season() {
+  const dayOfYear = (151 + Math.floor(gameMinutes / 1440)) % 360;
+  const month = Math.floor(dayOfYear / 30);
+  return month >= 2 && month <= 4 ? "Spring" :
+         month >= 5 && month <= 7 ? "Summer" :
+         month >= 8 && month <= 10 ? "Fall" : "Winter";
 }
 
 function drawClock(w) {
@@ -3139,7 +3148,7 @@ function draw() {
   const h = window.innerHeight;
 
   // Green void.
-  ctx.fillStyle = WORLD.color;
+  ctx.fillStyle = { Winter: "#dfe9ee", Spring: "#2e9e44", Summer: "#35b04d", Fall: "#7a9e3a" }[season()];
   ctx.fillRect(0, 0, w, h);
 
   // Grass.
