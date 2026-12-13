@@ -1746,7 +1746,7 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.sticks -= 2;
         campfire = npc.buildSite;
         discover(npc, "campfire", "Built a campfire", 30);
-        npc.energy -= 0.5;   // building the campfire
+        npc.energy -= 2;   // building the campfire
       }
       npc.buildSite = null;
       npc.state = "returning";
@@ -1818,7 +1818,7 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.logs -= HUT_LOG_COST;
         hut = npc.buildSite;
         discover(npc, "builtHut", "Built a hut to sleep in", 40);
-        npc.energy -= 1;   // building the hut
+        npc.energy -= 6;   // building the hut uses lots of energy
       }
       npc.buildSite = null;
       npc.state = "returning";
@@ -2419,12 +2419,12 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 372, w: 90, h: 34 };
+  return { x: 100, y: 368, w: 120, h: 42 };
 }
 
 function drawCloseBarsButton() {
   const b = closeBarsRect();
-  ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+  ctx.fillStyle = "rgba(180, 30, 30, 0.9)";
   ctx.beginPath();
   ctx.roundRect(b.x, b.y, b.w, b.h, 8);
   ctx.fill();
@@ -2432,7 +2432,7 @@ function drawCloseBarsButton() {
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("Close", b.x + b.w / 2, b.y + b.h / 2 + 1);
+  ctx.fillText("✕ Close", b.x + b.w / 2, b.y + b.h / 2 + 1);
 }
 
 function drawMemoriesButton(w, h) {
