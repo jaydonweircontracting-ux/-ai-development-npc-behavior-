@@ -493,6 +493,18 @@ function advanceTime(minutes) {
         npc.justLearned = 4;
       }
     }
+    // Overweight: drop the heaviest items on the floor until
+    // he's back under the limit.
+    while (carryWeight(npc) > WEIGHT_LIMIT) {
+      const heaviest = Object.keys(WEIGHTS)
+        .filter(item => npc.inventory[item] > 0)
+        .sort((a, b) => WEIGHTS[b] - WEIGHTS[a])[0];
+      if (!heaviest) break;
+      npc.inventory[heaviest] -= 1;
+      groundPiles.push({ x: npc.x + (Math.random() * 0.04 - 0.02),
+                         y: npc.y + 0.02, item: heaviest });
+      remember(npc, `Too heavy, dropped ${heaviest}`);
+    }
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
     // and fluctuates on its own like a living brain.
@@ -838,6 +850,7 @@ function drawBars() {
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
     12, 404);
+  ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 424);
   ctx.shadowBlur = 0;
 }
 
@@ -909,6 +922,9 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   // Smarter NPCs move with more purpose; stupid ones dawdle.
   // At 1 energy or less he drags badly, which nobody wants.
   speed *= (0.7 + smarts(npc) * 0.05) * (0.85 + npc.vitality / 100 * 0.3);
+  const cw = carryWeight(npc);
+  if (cw > WEIGHT_LIMIT) speed *= 0.4;
+  else if (cw > 150) speed *= 0.7;
   if (npc.energy <= 1) speed *= 0.55;
   else if (npc.energy <= 3) speed *= 0.8;
   const dx = (tx - npc.x) * w;
@@ -2213,6 +2229,18 @@ function nearFire(npc) {
   return campfire && Math.hypot(npc.x - campfire.x, npc.y - campfire.y) < 0.18;
 }
 
+function drawGroundPiles(w, h) {
+  ctx.font = "14px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const icons = { logs: "🪵", stone: "🪨", flint: "◈", planks: "🟫",
+                  bread: "🍞", sticks: "🥢", wheat: "🌾",
+                  grassSeed: "🌱", mushroom: "🍄" };
+  for (const p of groundPiles) {
+    ctx.fillText(icons[p.item] || "•", p.x * w, p.y * h);
+  }
+}
+
 function drawOuthouse(w, h) {
   if (!outhouse) return;
   const x = outhouse.x * w, y = outhouse.y * h;
@@ -2343,6 +2371,18 @@ function poopLesson(npc, x, y, h) {
 // speed/work formulas.
 function smarts(npc) { return npc.intelligence / 100; }
 
+// Weight limit: no unlimited items. Logs 20, stone 30, flint 10,
+// planks 10, bread 5, sticks 5, wheat 3, seeds 2, mushrooms 2.
+const WEIGHTS = { logs: 20, stone: 30, flint: 10, planks: 10, bread: 5,
+                  sticks: 5, wheat: 3, grassSeed: 2, mushroom: 2 };
+const WEIGHT_LIMIT = 200;
+function carryWeight(npc) {
+  let total = 0;
+  for (const [item, w] of Object.entries(WEIGHTS)) total += (npc.inventory[item] || 0) * w;
+  return total;
+}
+const groundPiles = [];   // dropped items { x, y, item, count }
+
 // One brain function for work efficiency: intelligence, feeling,
 // sight, cold, hunger, thirst, bathroom pressure, flu, body
 // health and energy all connect into how fast he works.
@@ -2457,6 +2497,7 @@ function draw() {
 
   // Hut and campfire.
   drawPoops(w, h);
+  drawGroundPiles(w, h);
   drawHut(w, h);
   drawOuthouse(w, h);
   drawCampfire(w, h);
@@ -2512,7 +2553,7 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 424, w: 120, h: 42 };
+  return { x: 100, y: 444, w: 120, h: 42 };
 }
 
 function drawCloseBarsButton() {
