@@ -1318,6 +1318,10 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
 // He knows he can't cross the river, so he doesn't even try:
 // resource targets are only picked on his own side of the water.
 function sameSideOfRiver(npc, tx, ty, w, h) {
+  // Stay in the starting area: new places are scary. Targets
+  // far from home are ignored unless desperate.
+  if (Math.hypot(tx - npc.homeX, ty - npc.homeY) > 0.7 &&
+      npc.hunger > 2 && npc.water > 2) return false;
   const npcNorth = npc.y * h < riverYAt(npc.x * w, h);
   const targetNorth = ty * h < riverYAt(tx * w, h);
   return npcNorth === targetNorth;
