@@ -905,6 +905,14 @@ function advanceTime(minutes) {
         npc.inspectedPeople = npc.inspectedPeople || {};
         npc.inspectedPeople[baby.id] = true;
         think(npc, "👶🤔🧐 What is that small thing?");
+        // Baby inspects them back: scared or excited, random.
+        if (Math.random() < 0.5) {
+          baby.crying = true; baby.fear = Math.min(10, baby.fear + 2);
+          setTimeout(() => think(baby, "😭 Waaah! Scared!"), 1200);
+        } else {
+          baby.feeling = Math.min(10, baby.feeling + 2);
+          setTimeout(() => think(baby, "😄 Goo goo! Happy!"), 1200);
+        }
         remember(npc, `Inspected the baby ${baby.name}`);
       } else {
         npc.metEveryone = true;
