@@ -381,6 +381,14 @@ function drawFastForward(w) {
 // recent topics and moves on to new ones.
 const conversationHistory = {};
 function conversationLines(a, b, relAB) {
+  // Grown NPCs remember what was said and build new conversations
+  // to learn more from it.
+  if (npcAge(a) >= 18 && a.commLog && a.commLog.length &&
+      Math.random() < 0.3) {
+    const past = a.commLog[a.commLog.length - 1];
+    return [`You said "${past.heard}" before. Tell me more about that`,
+            `Yes. I have been thinking about it too. Let us learn together`];
+  }
   const hour = (gameMinutes % 1440) / 60;
   const topics = [];
   const baby = npcs.find(o => npcAge(o) < 2);
