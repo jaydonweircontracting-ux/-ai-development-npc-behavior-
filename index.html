@@ -1580,7 +1580,7 @@ function updateNpc(npc, dt, w, h) {
     // then the bedtime decision sends him back to bed.
     startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
   }
-  else if (!critical && npc.state !== "toCare" && npc.state !== "caring" &&
+  else if (!critical && !["toCare","caring","toFetchFood","fetchingFood","toFetchWater","fetchingWater"].includes(npc.state) &&
            npcs.some(o => o !== npc && npcAge(o) < 2 &&
                           (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id) ? 7 : 5) ||
                            o.water <= 5 || o.bathroom >= 7 || o.crying))) {
@@ -1755,29 +1755,95 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer = 3 + Math.random() * 6;
   }
 
-  if (npc.state === "toCare") {
+  if (npc.state === "toFetchFood") {
+    // Primitive fetching: walk to real food, pick it, carry it
+    // back to the baby. It takes time.
+    const t = npc.target;
+    if (!t) { npc.state = "toCare"; }
+    else if (moveToward(npc, t.x, t.y, dt, w, h)) {
+      npc.state = "fetchingFood";
+      npc.drinkTimer = 2;
+    }
+  } else if (npc.state === "fetchingFood") {
+    npc.drinkTimer -= dt * workRate(npc);
+    if (npc.drinkTimer <= 0) {
+      const t = npc.target;
+      if (t && t.kind === "grass") {
+        const i = grass.indexOf(t.ref);
+        if (i >= 0) grass.splice(i, 1);
+      } else if (t && t.kind === "mushroom") {
+        const i = mushrooms.indexOf(t.ref);
+        if (i >= 0) mushrooms.splice(i, 1);
+      }
+      npc.carryingFood = true;
+      npc.target = null;
+      npc.state = "toCare";
+      think(npc, "Got food for the baby");
+    }
+  } else if (npc.state === "toFetchWater") {
+    // Walk to the river, cup water in hands, carry it back.
+    const bankY = riverYAt(npc.x * w, h) / h - 0.035;
+    if (moveToward(npc, npc.x, bankY, dt, w, h)) {
+      npc.state = "fetchingWater";
+      npc.drinkTimer = 2;
+    }
+  } else if (npc.state === "fetchingWater") {
+    npc.drinkTimer -= dt * workRate(npc);
+    if (npc.drinkTimer <= 0) {
+      npc.carryingWater = true;
+      npc.state = "toCare";
+      think(npc, "Careful... don't spill");
+    }
+  } else if (npc.state === "toCare") {
     const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
     if (!baby) {
       npc.state = "returning";
+    } else if (baby.hunger <= 7 && !npc.carryingFood &&
+               npc.inventory.bread === 0 && npc.inventory.mushroom === 0) {
+      // No stored food: go fetch real food first.
+      const near = arr => arr.filter(o => sameSideOfRiver(npc, o.x, o.y, w, h))
+        .sort((p, q) => Math.hypot(p.x - npc.x, p.y - npc.y) -
+                        Math.hypot(q.x - npc.x, q.y - npc.y))[0] || null;
+      const g = near(grass);
+      const m = near(mushrooms);
+      const pick = m && (!g || Math.hypot(m.x - npc.x, m.y - npc.y) <
+                               Math.hypot(g.x - npc.x, g.y - npc.y))
+        ? { x: m.x, y: m.y, kind: "mushroom", ref: m }
+        : g ? { x: g.x, y: g.y, kind: "grass", ref: g } : null;
+      if (pick) {
+        npc.target = pick;
+        npc.state = "toFetchFood";
+        think(npc, `${baby.name} needs food. Fetching`);
+      } else if (moveToward(npc, baby.x, baby.y, dt, w, h)) {
+        npc.state = "caring";
+        npc.drinkTimer = 3;
+      }
+    } else if (baby.water <= 5 && !npc.carryingWater) {
+      npc.state = "toFetchWater";
+      think(npc, `${baby.name} needs water. To the river`);
     } else if (moveToward(npc, baby.x, baby.y, dt, w, h)) {
       npc.state = "caring";
       npc.drinkTimer = 3;
     }
   } else if (npc.state === "caring") {
+
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
       const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
       if (baby) {
         const changedDiaper = baby.bathroom >= 7;
-        if (baby.hunger <= 5) {
-          if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
+        if (baby.hunger <= 7 && (npc.carryingFood || npc.inventory.bread > 0 ||
+                                 npc.inventory.mushroom > 0)) {
+          if (npc.carryingFood) npc.carryingFood = false;
+          else if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
           baby.hunger = Math.min(10, baby.hunger + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1.5);
           think(npc, `Fed ${baby.name}`, true);
           think(baby, ["Goo goo!", "Gaga!", "Ba ba!"][Math.floor(Math.random() * 3)], true);
         }
-        if (baby.water <= 5) {
+        if (baby.water <= 5 && npc.carryingWater) {
+          npc.carryingWater = false;
           baby.water = Math.min(10, baby.water + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1);
           think(npc, `Gave ${baby.name} water`, true);
@@ -2414,6 +2480,8 @@ function npcNeedLabel(npc) {
   if (npc.state === "sleeping") return "Sleeping";
   if (npc.state === "toRest" || npc.state === "resting") return "Resting";
   if (npc.state === "takingBreak") return npc.fear >= 6 ? "Gathering courage" : "Thinking it over";
+  if (npc.state === "toFetchFood" || npc.state === "fetchingFood") return "Fetching baby food";
+  if (npc.state === "toFetchWater" || npc.state === "fetchingWater") return "Fetching baby water 🤲";
   if (npc.state === "toCare" || npc.state === "caring") return "Caring for baby";
   if (npc.state === "infant") return npc.hunger <= 5 ? "Hungry baby" : npc.water <= 5 ? "Thirsty baby" : "Baby";
   if (npc.state === "toInspect" || npc.state === "inspecting") return "Inspecting 🔍";
