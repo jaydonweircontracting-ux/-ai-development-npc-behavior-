@@ -52,6 +52,7 @@ const npcs = [
     cleanliness: Math.random(),   // bathroom far away, cleans, washes
     ambition: Math.random(),      // bigger stockpiles, works longer
     fear: 1 + Math.floor(Math.random() * 10),   // fear 1-10, random
+    vitality: 20 + Math.floor(Math.random() * 61),   // vitality 1-100, the brain
     // Internal personality 1-10: 1 = grumpy loner, 10 = cheerful
     // and social. Drives dialogue style later and how easily
     // others upset them. Feeling is their current mood, 1-10.
@@ -492,6 +493,21 @@ function advanceTime(minutes) {
         npc.justLearned = 4;
       }
     }
+    // Vitality 1-100, the brain that runs all needs: it rises
+    // and falls whenever any other bar gains or loses points,
+    // and fluctuates on its own like a living brain.
+    const barSum = npc.health + npc.hunger + npc.water + npc.warmth +
+                   npc.feeling + npc.energy + npc.bodyHealth +
+                   (10 - npc.bathroom) + (10 - npc.fear);
+    if (npc.lastBarSum !== undefined) {
+      npc.vitality += (barSum - npc.lastBarSum) * 2;
+    }
+    npc.lastBarSum = barSum;
+    const vitalityTarget = 30 + npc.feeling * 3 + npc.bodyHealth * 2 +
+                           (npc.flu ? -15 : 0) + (npc.poisoned > 0 ? -20 : 0);
+    npc.vitality += (vitalityTarget - npc.vitality) * minutes / 180;
+    npc.vitality += Math.sin(gameMinutes / 47) * minutes / 60;   // fluctuation
+    npc.vitality = Math.max(1, Math.min(100, npc.vitality));
     // Fear: goes down at night, slowly increases over long
     // periods in the day toward his baseline, and drops when he
     // takes damage.
@@ -805,6 +821,7 @@ function drawBars() {
   drawBar(264, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
   drawBar(292, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
   drawBar(320, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
+  drawBar(348, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -816,11 +833,11 @@ function drawBars() {
     `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 356);
+    12, 384);
   ctx.fillText(
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 376);
+    12, 404);
   ctx.shadowBlur = 0;
 }
 
@@ -891,7 +908,7 @@ function mushroomTarget(npc) {
 function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   // Smarter NPCs move with more purpose; stupid ones dawdle.
   // At 1 energy or less he drags badly, which nobody wants.
-  speed *= 0.7 + smarts(npc) * 0.05;
+  speed *= (0.7 + smarts(npc) * 0.05) * (0.85 + npc.vitality / 100 * 0.3);
   if (npc.energy <= 1) speed *= 0.55;
   else if (npc.energy <= 3) speed *= 0.8;
   const dx = (tx - npc.x) * w;
@@ -2293,7 +2310,7 @@ function smarts(npc) { return npc.intelligence / 100; }
 // sight, cold, hunger, thirst, bathroom pressure, flu, body
 // health and energy all connect into how fast he works.
 function workRate(npc) {
-  let rate = 0.45 + smarts(npc) * 0.09 + (npc.feeling - 5) * 0.02;
+  let rate = (0.45 + smarts(npc) * 0.09 + (npc.feeling - 5) * 0.02) * (0.7 + npc.vitality / 100 * 0.6);
   rate *= Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7));
   if (npc.warmth < 4) rate *= 0.75;          // cold hands
   if (npc.hunger < 4 || npc.water < 4) rate *= 0.8;
@@ -2328,6 +2345,7 @@ function learn(npc, amount) {
   if (npc.energy <= 1) scale *= 0.5;
   if (npc.feeling <= 3) scale *= 0.7;
   if (npc.flu) scale *= 0.6;
+  scale *= 0.6 + npc.vitality / 100 * 0.8;   // vitality runs learning too
   npc.intelligence = Math.min(1000, npc.intelligence + amount * scale);
 }
 
@@ -2436,7 +2454,7 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 396, w: 120, h: 42 };
+  return { x: 100, y: 424, w: 120, h: 42 };
 }
 
 function drawCloseBarsButton() {
