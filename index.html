@@ -1021,7 +1021,7 @@ function resize() {
 
 function drawRiver(w, h) {
   ctx.beginPath();
-  for (let x = 0; x <= w; x += 8) {
+  for (let x = 0; x <= w * 10; x += 8) {
     const y = riverYAt(x, h);
     if (x === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
@@ -1197,7 +1197,7 @@ function drawLighting(w, h) {
   const alpha = a[4] + (b[4] - a[4]) * t;
   if (alpha <= 0.001) return;
   ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(0, 0, w * 10, h * 10);
 }
 
 // NPC behaviour. Needs trigger at about 5: water sends him to the
@@ -3234,9 +3234,21 @@ function injuryRoll(npc, chance, what) {
   return false;
 }
 
+// World is 10x10 chunks: positions span 0..10, camera follows
+// the selected NPC (or the first) across the big world.
+let camX = 0, camY = 0;
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const focus = npcs.find(n => n.id === selectedId) || npcs[0];
+  if (focus) {
+    camX += (focus.x * w - w / 2 - camX) * 0.08;
+    camY += (focus.y * h - h / 2 - camY) * 0.08;
+    camX = Math.max(0, Math.min(9 * w, camX));
+    camY = Math.max(0, Math.min(9 * h, camY));
+  }
+  ctx.save();
+  ctx.translate(-camX, -camY);
 
   // Green void.
   ctx.fillStyle = { Winter: "#dfe9ee", Spring: "#2e9e44", Summer: "#35b04d", Fall: "#7a9e3a" }[season()];
@@ -3357,6 +3369,7 @@ function draw() {
     }
   }
 
+  ctx.restore();
   // Day/night tint over the world, under the HUD.
   drawLighting(w, h);
 
