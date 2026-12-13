@@ -1021,6 +1021,7 @@ canvas.addEventListener("pointerdown", (e) => {
   // Tapping a blue dot selects that NPC and shows their bars;
   // tapping the selected one again hides them.
   for (const npc of npcs) {
+    if (showBars && npc !== selectedNpc) continue;   // close current UI first
     if (Math.hypot(e.clientX - npc.x * window.innerWidth,
                    e.clientY - npc.y * window.innerHeight) < 36) {
       if (selectedNpc === npc && showBars) showBars = false;
