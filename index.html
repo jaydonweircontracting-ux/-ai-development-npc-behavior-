@@ -53,6 +53,7 @@ const npcs = [
     ambition: Math.random(),      // bigger stockpiles, works longer
     fear: 1 + Math.floor(Math.random() * 10),   // fear 1-10, random
     vitality: 20 + Math.floor(Math.random() * 61),   // vitality 1-100, the brain
+    ageDays: 0,   // starts at 1 year old, an infant
     // Internal personality 1-10: 1 = grumpy loner, 10 = cheerful
     // and social. Drives dialogue style later and how easily
     // others upset them. Feeling is their current mood, 1-10.
@@ -479,7 +480,7 @@ function advanceTime(minutes) {
     if (npc.hunger <= 0 || npc.water <= 0) intDrain += 4;   // starving brain
     if (npc.flu) intDrain += 2;
     if (intDrain > 0) {
-      npc.intelligence = Math.max(50, npc.intelligence - intDrain * minutes / 120);
+      npc.intelligence = Math.max(100, npc.intelligence - intDrain * minutes / 180);
     }
     // Mushroom poisoning: slow HP loss down to near death (1 HP).
     // Surviving it teaches him a lot.
@@ -505,6 +506,7 @@ function advanceTime(minutes) {
                          y: npc.y + 0.02, item: heaviest });
       remember(npc, `Too heavy, dropped ${heaviest}`);
     }
+    npc.ageDays = (npc.ageDays || 0) + minutes / 1440;
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
     // and fluctuates on its own like a living brain.
@@ -940,7 +942,7 @@ function mushroomTarget(npc) {
 function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   // Smarter NPCs move with more purpose; stupid ones dawdle.
   // At 1 energy or less he drags badly, which nobody wants.
-  speed *= (0.7 + smarts(npc) * 0.05) * (0.85 + npc.vitality / 100 * 0.3);
+  speed *= (0.7 + smarts(npc) * 0.05) * (0.85 + npc.vitality / 100 * 0.3) * ageScale(npc);
   const cw = carryWeight(npc);
   if (cw > WEIGHT_LIMIT) speed *= 0.4;
   else if (cw > 150) speed *= 0.7;
@@ -949,6 +951,9 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   const dx = (tx - npc.x) * w;
   const dy = (ty - npc.y) * h;
   const dist = Math.hypot(dx, dy);
+  // Movement polish: ease in as he arrives instead of stopping
+  // dead, so walking looks natural.
+  if (dist < 36) speed *= 0.45 + dist / 36 * 0.55;
   const step = speed * dt;
   // Movement drains energy: about an hour of walking per 1 energy.
   npc.energy -= Math.min(step, dist) / 3000;
@@ -1258,7 +1263,10 @@ function updateNpc(npc, dt, w, h) {
   if (npc.state !== npc.lastThoughtState) {
     npc.lastThoughtState = npc.state;
     const t = thoughtFor(npc, npc.state);
-    if (t && Math.random() < 0.75) think(npc, t);
+    if (t && gameMinutes >= (npc.thoughtCooldownUntil || 0) && Math.random() < 0.75) {
+      think(npc, t);
+      npc.thoughtCooldownUntil = gameMinutes + 2;
+    }
   }
   if (Math.random() < dt / 90) {
     const need = npc.hunger <= 2 ? "hungry" : npc.water <= 2 ? "thirsty" :
@@ -2409,6 +2417,20 @@ function poopLesson(npc, x, y, h) {
 
 // Intelligence is 1-1000; smarts() is the old 0-10 scale used by
 // speed/work formulas.
+// Age: starts at 1 year old (infant). One game day is about a
+// month, so he visibly grows: smaller, lighter blue and slower
+// as an infant, full size and speed as an adult.
+function npcAge(npc) { return 1 + (npc.ageDays || 0) / 12; }
+function ageStage(npc) {
+  const a = npcAge(npc);
+  return a < 2 ? "Infant" : a < 5 ? "Toddler" : a < 13 ? "Child" :
+         a < 18 ? "Teen" : "Adult";
+}
+function ageScale(npc) {
+  const a = npcAge(npc);
+  return a < 2 ? 0.7 : a < 5 ? 0.8 : a < 13 ? 0.9 : a < 18 ? 0.95 : 1;
+}
+
 function smarts(npc) { return npc.intelligence / 100; }
 
 // Weight limit: no unlimited items. Logs 20, stone 30, flint 10,
@@ -2568,6 +2590,10 @@ function think(npc, text) {
 }
 
 function thoughtFor(npc, state) {
+  if (npcAge(npc) < 2) {
+    const baby = ["Goo", "Hungry!", "Cold...", "Sleepy", "What's that?", "Mama?", "Play!", "Ooh"];
+    return baby[Math.floor(Math.random() * baby.length)];
+  }
   const pool = THOUGHTS[state];
   if (!pool) return null;
   let text = pool[Math.floor(Math.random() * pool.length)];
@@ -2626,8 +2652,10 @@ function draw() {
     const y = npc.y * h;
     if (!npc.insideHut) {
       ctx.beginPath();
-      ctx.arc(x, y, npc.radius, 0, Math.PI * 2);
-      ctx.fillStyle = npc.dead ? "#8a8d91" : npc.color;
+      ctx.arc(x, y, npc.radius * ageScale(npc), 0, Math.PI * 2);
+      ctx.fillStyle = npc.dead ? "#8a8d91" :
+        npcAge(npc) < 2 ? "#7db4ff" : npcAge(npc) < 5 ? "#4d8dff" :
+        npcAge(npc) < 13 ? "#2f6fff" : npc.color;
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
@@ -2635,6 +2663,7 @@ function draw() {
     }
     // Need label above the dot (or over the hut roof).
     let label = npcNeedLabel(npc);
+    if (label && npcAge(npc) < 18) label = `${ageStage(npc)} · ${label}`;
     if (label && npc.feeling >= 8) label += " 😊";
     else if (label && npc.feeling <= 3 && npc.upsetTimer <= 0) label += " 😞";
     if (label) {
@@ -2738,7 +2767,7 @@ function drawMemoriesPanel(w, h) {
   let ly = y + 14;
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 17px system-ui, sans-serif";
-  ctx.fillText(`${npc.name} — Discoveries & Memories`, x + 16, ly); ly += 26;
+  ctx.fillText(`${npc.name}, ${ageStage(npc)} age ${npcAge(npc).toFixed(1)}`, x + 16, ly); ly += 26;
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillStyle = "#f2c531";
   ctx.fillText(`Intelligence ${Math.round(npc.intelligence)}/1000`, x + 16, ly); ly += 20;
