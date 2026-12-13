@@ -2716,6 +2716,13 @@ function updateNpc(npc, dt, w, h) {
         npc.drinkTimer = 2 + Math.random() * 3;
       }
     }
+  } else if (npc.state === "infant") {
+    // Crawling slowly in a small area around home.
+    if (!npc.crawlTarget || Math.hypot(npc.crawlTarget.x - npc.x, npc.crawlTarget.y - npc.y) < 0.01) {
+      npc.crawlTarget = { x: npc.homeX + (Math.random() - 0.5) * 0.08,
+                          y: npc.homeY + (Math.random() - 0.5) * 0.06 };
+    }
+    moveToward(npc, npc.crawlTarget.x, npc.crawlTarget.y, dt, w, h, 6);
   } else if (npc.state === "approaching" && npc.approachTarget) {
     if (moveToward(npc, npc.approachTarget.x, npc.approachTarget.y, dt, w, h)) {
       npc.state = "idle";
