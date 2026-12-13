@@ -108,16 +108,19 @@ const grass = [];
 const canvas = document.getElementById("world");
 const ctx = canvas.getContext("2d");
 
-// World clock, 24 hours. Starts at 08:00 and runs at
+// World clock. Starts at 8:00 AM and runs at
 // 1 game minute per real second (a full day every 24 minutes).
 let gameMinutes = 8 * 60;
 let lastTick = performance.now();
 
 function clockText() {
   const total = Math.floor(gameMinutes) % (24 * 60);
-  const hh = String(Math.floor(total / 60)).padStart(2, "0");
+  const hour24 = Math.floor(total / 60);
+  const ampm = hour24 < 12 ? "AM" : "PM";
+  let hour12 = hour24 % 12;
+  if (hour12 === 0) hour12 = 12;
   const mm = String(total % 60).padStart(2, "0");
-  return hh + ":" + mm;
+  return hour12 + ":" + mm + " " + ampm;
 }
 
 function drawClock(w) {
