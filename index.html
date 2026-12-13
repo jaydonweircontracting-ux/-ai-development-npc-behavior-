@@ -906,7 +906,7 @@ function advanceTime(minutes) {
         npc.inspectedPeople[baby.id] = true;
         think(npc, "👶🤔🧐 What is that small thing?");
         // Baby inspects them back: scared or excited, random.
-        if (Math.random() < 0.5) {
+        if (Math.random() < 0.75) {   // strangers, already scared alone
           baby.crying = true; baby.fear = Math.min(10, baby.fear + 2);
           setTimeout(() => think(baby, "😭 Waaah! Scared!"), 1200);
         } else {
