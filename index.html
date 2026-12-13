@@ -963,7 +963,16 @@ function updateNpc(npc, dt, w, h) {
       npc.water = Math.min(npc.maxWater, npc.water + dt * 5);
     }
     npc.drinkTimer -= dt;
-    if (npc.drinkTimer <= 0) npc.state = "returning";
+    if (npc.drinkTimer <= 0) {
+      // Efficient: already out for water, so top up food too if
+      // it's getting low, instead of a separate trip later. If
+      // hunger is decent, don't bother.
+      if (npc.hunger <= 7 && (npc.inventory.bread > 0 || npc.inventory.mushroom > 0)) {
+        startNeed(npc, "food", w, h);
+      } else {
+        npc.state = "returning";
+      }
+    }
   } else if (npc.state === "toFood") {
     if (!npc.targetTuft || !grass.includes(npc.targetTuft)) {
       npc.targetTuft = nearestTuft(npc, w, h);
@@ -984,7 +993,13 @@ function updateNpc(npc, dt, w, h) {
       npc.targetTuft = null;
       npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT);
       npc.inventory.grassSeed += 1;
-      npc.state = npc.hunger <= NEED_THRESHOLD ? "toFood" : "returning";
+      if (npc.hunger <= NEED_THRESHOLD) {
+        npc.state = "toFood";
+      } else if (npc.water <= 7) {
+        npc.state = "toWater";   // top up water on the same trip
+      } else {
+        npc.state = "returning";
+      }
     }
   } else if (npc.state === "toPlant") {
     if (!npc.targetCell) npc.targetCell = emptyCell(w, h);
@@ -1087,7 +1102,9 @@ function updateNpc(npc, dt, w, h) {
         npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3);
       }
       npc.eatItem = null;
-      npc.state = "returning";
+      // Efficient: top up water on the same trip if it's getting
+      // low; if thirst is decent, get back to work.
+      npc.state = npc.water <= 7 ? "toWater" : "returning";
     }
   } else if (npc.state === "crafting") {
     // Craft bread on the fly: 2 wheat becomes 1 bread, stored.
@@ -1130,9 +1147,11 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.mushroom += 1;   // stored for later
       }
       npc.targetMushroom = null;
-      // Back to the decision so priorities re-evaluate (campfire
-      // and house come before stockpiling more mushrooms).
-      npc.state = "returning";
+      // Batch the basic store in one trip; beyond that, back to
+      // the decision so campfire/house priorities re-evaluate.
+      npc.state = (npc.inventory.mushroom < Math.min(3, mushroomTarget(npc)) &&
+                   mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h)))
+        ? "toMushroom" : "returning";
     }
   } else if (npc.state === "toRock") {
     if (!npc.targetRock || !rocks.includes(npc.targetRock)) {
