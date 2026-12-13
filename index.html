@@ -88,11 +88,17 @@ function makeNpc(id, x, y, ageYears, gender) {
 const npcs = [
   makeNpc(1, 0.44, 0.5, 25, "Male"),   // adult, regular blue, male
   makeNpc(2, 0.56, 0.5, 1),    // infant, light blue, needs care
+  makeNpc(3, 0.38, 0.42, 25, "Female"),   // adult woman, pink
 ];
+npcs[2].color = "#ff5fa2";
 
 // Starting mood follows personality; dialogue style is stored for
 // when dialogue is added.
-if (npcs[0].name === npcs[1].name) npcs[1].name = npcs[1].name === "Ash" ? "Bryn" : "Ash";
+for (let i = 1; i < npcs.length; i++) {
+  while (npcs.slice(0, i).some(o => o.name === npcs[i].name)) {
+    npcs[i].name = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin"][Math.floor(Math.random() * 20)];
+  }
+}
 // Adult and infant are family from the start.
 npcs[0].relationships[npcs[1].id] = { name: npcs[1].name, value: 9, family: true, metDay: 1 };
 npcs[1].relationships[npcs[0].id] = { name: npcs[0].name, value: 10, family: true, metDay: 1 };
