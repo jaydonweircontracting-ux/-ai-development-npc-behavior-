@@ -908,6 +908,7 @@ function drawBars() {
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
     12, 404);
   ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 424);
+  ctx.fillText(`${npc.name} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 444);
   ctx.shadowBlur = 0;
 }
 
@@ -2609,8 +2610,8 @@ function refreshKnowledge(npc) {
   if (i >= 150 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
   if (i >= 200 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
   if (i >= 300 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
-  if (i >= 300 && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
-  if (i >= 450 && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
+  if (i >= 300 && npc.discoveries.includes("wheat") && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
+  if (i >= 450 && k.chopTrees && k.craftWood && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
   if (i >= 400 && !k.cleaning) { k.cleaning = true; discover(npc, "cleaning", "Realized poop near home should be removed", 20); }
 }
 
@@ -2843,12 +2844,12 @@ function draw() {
   drawClock(w);
   drawFastForward(w);
   drawTemp(w);
-  drawMemoriesButton(w, h);
+  if (showBars) drawMemoriesButton(w, h);
   if (showMemories) drawMemoriesPanel(w, h);
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 444, w: 120, h: 42 };
+  return { x: 100, y: 464, w: 120, h: 42 };
 }
 
 function drawCloseBarsButton() {
