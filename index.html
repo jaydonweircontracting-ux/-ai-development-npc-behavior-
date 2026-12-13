@@ -51,6 +51,7 @@ const npcs = [
     caution: Math.random(),       // tops up needs early, avoids danger
     cleanliness: Math.random(),   // bathroom far away, cleans, washes
     ambition: Math.random(),      // bigger stockpiles, works longer
+    fear: 1 + Math.floor(Math.random() * 10),   // fear 1-10, random
     // Internal personality 1-10: 1 = grumpy loner, 10 = cheerful
     // and social. Drives dialogue style later and how easily
     // others upset them. Feeling is their current mood, 1-10.
@@ -458,6 +459,7 @@ function advanceTime(minutes) {
     if (npc.flu) moodTarget -= 2;
     if (npc.bodyHealth < 4) moodTarget -= 1.5;
     if (npc.handsDirty) moodTarget -= 1;
+    if (npc.fear >= 8) moodTarget -= 1.5;
     if (poops.some(p => poopNearLiving(npc, p.x, p.y, window.innerHeight))) moodTarget -= 1;
     if (npc.state === "wandering" || npc.state === "warming" ||
         npc.state === "sleeping" || npc.state === "resting") moodTarget += 1.5;
@@ -490,6 +492,19 @@ function advanceTime(minutes) {
         npc.justLearned = 4;
       }
     }
+    // Fear: goes down at night, slowly increases over long
+    // periods in the day toward his baseline, and drops when he
+    // takes damage.
+    const fearBaseline = 11 - npc.personality;
+    if (darkness() > 0.4) {
+      npc.fear = Math.max(1, npc.fear - minutes / 240);
+    } else if (npc.fear < fearBaseline) {
+      npc.fear = Math.min(fearBaseline, npc.fear + minutes / 720);
+    }
+    if (npc.lastHealth !== undefined && npc.health < npc.lastHealth) {
+      npc.fear = Math.max(1, npc.fear - (npc.lastHealth - npc.health) * 0.5);
+    }
+    npc.lastHealth = npc.health;
     // Standing still while tired regains energy mid-day, without
     // going to bed: idle, pausing while wandering, or resting.
     if (npc.state === "idle" || npc.state === "resting" ||
@@ -789,6 +804,7 @@ function drawBars() {
   drawBar(236, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
   drawBar(264, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
   drawBar(292, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
+  drawBar(320, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -800,11 +816,11 @@ function drawBars() {
     `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 328);
+    12, 356);
   ctx.fillText(
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 348);
+    12, 376);
   ctx.shadowBlur = 0;
 }
 
@@ -991,7 +1007,7 @@ function startNeed(npc, need, w, h) {
     npc.eatItem = "bread";
     npc.drinkTimer = 1;
   } else if (npc.inventory.mushroom > 0 &&
-             (!npc.learnedMushrooms || npc.hunger <= CRITICAL_THRESHOLD)) {
+             ((!npc.learnedMushrooms && npc.fear < 8) || npc.hunger <= CRITICAL_THRESHOLD)) {
     // Mushrooms are not desired food once he has learned the risk.
     npc.state = "eatingStored";
     npc.eatItem = "mushroom";
@@ -1890,7 +1906,7 @@ function updateNpc(npc, dt, w, h) {
     } else {
       if (!npc.wanderTarget) {
         // Curious personalities explore farther from home.
-        const range = 0.6 + npc.curiosity * 0.9;
+        const range = (0.6 + npc.curiosity * 0.9) * (npc.fear >= 7 ? 0.5 : npc.fear <= 3 ? 1.4 : 1);
         npc.wanderTarget = {
           x: npc.homeX + (Math.random() * 0.24 - 0.12) * range,
           y: npc.homeY + (Math.random() * 0.16 - 0.08) * range,
@@ -2284,6 +2300,7 @@ function workRate(npc) {
   if (npc.bathroom >= 8) rate *= 0.75;       // needs the bathroom
   if (npc.flu) rate *= 0.65;
   if (npc.bodyHealth < 4) rate *= 0.8;
+  if (npc.fear >= 8) rate *= 0.85;
   if (npc.energy <= 1) rate *= 0.7;
   else if (npc.energy <= 3) rate *= 0.85;
   return Math.max(0.15, rate);
@@ -2419,7 +2436,7 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 368, w: 120, h: 42 };
+  return { x: 100, y: 396, w: 120, h: 42 };
 }
 
 function drawCloseBarsButton() {
