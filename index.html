@@ -1450,7 +1450,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         rocks.splice(i, 1);
         npc.inventory.stone += 2;
-        npc.energy -= 0.5;   // mining stone
+        npc.energy -= 1;   // mining stone costs 1 energy
         if (Math.random() < 0.08 + npc.intelligence * 0.03) npc.inventory.flint += 1;
       }
       npc.targetRock = null;
