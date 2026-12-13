@@ -73,6 +73,35 @@ const trees = [];
   trees.sort((a, b) => a.y - b.y);
 }
 
+// A few rocks.
+const rocks = [];
+{
+  const rand = seededRandom(4242);
+  let guard = 0;
+  while (rocks.length < 3 && guard++ < 500) {
+    const x = 0.08 + rand() * 0.84;
+    const y = 0.08 + rand() * 0.84;
+    if (Math.abs(y - river.y) < 0.07) continue;
+    if (Math.hypot(x - 0.5, y - 0.5) < 0.14) continue;
+    if (trees.some(t => Math.hypot(t.x - x, t.y - y) < 0.1)) continue;
+    if (rocks.some(r => Math.hypot(r.x - x, r.y - y) < 0.2)) continue;
+    rocks.push({ x, y, scale: 0.8 + rand() * 0.6, seed: Math.floor(rand() * 10000) });
+  }
+}
+
+// Grass tufts scattered over the void.
+const grass = [];
+{
+  const rand = seededRandom(777);
+  let guard = 0;
+  while (grass.length < 110 && guard++ < 2000) {
+    const x = rand();
+    const y = rand();
+    if (Math.abs(y - river.y) < 0.035) continue;   // not in the water
+    grass.push({ x, y, scale: 0.7 + rand() * 0.7, lean: rand() * 2 - 1 });
+  }
+}
+
 const canvas = document.getElementById("world");
 const ctx = canvas.getContext("2d");
 
@@ -118,6 +147,42 @@ function drawTree(x, y, scale) {
   }
 }
 
+function drawRock(x, y, scale, seed) {
+  const rand = seededRandom(seed);
+  const r = 16 * scale;
+  ctx.beginPath();
+  const points = 7;
+  for (let i = 0; i < points; i++) {
+    const angle = (i / points) * Math.PI * 2;
+    const rr = r * (0.75 + rand() * 0.4);
+    const px = x + Math.cos(angle) * rr;
+    const py = y + Math.sin(angle) * rr * 0.72;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#8a8d91";
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#5f6266";
+  ctx.stroke();
+}
+
+function drawGrass(x, y, scale, lean) {
+  ctx.strokeStyle = "#24803a";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  for (const dx of [-4, 0, 4]) {
+    ctx.beginPath();
+    ctx.moveTo(x + dx * scale, y);
+    ctx.quadraticCurveTo(
+      x + (dx + lean * 2) * scale, y - 7 * scale,
+      x + (dx * 1.6 + lean * 4) * scale, y - 12 * scale
+    );
+    ctx.stroke();
+  }
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -126,8 +191,18 @@ function draw() {
   ctx.fillStyle = WORLD.color;
   ctx.fillRect(0, 0, w, h);
 
+  // Grass.
+  for (const tuft of grass) {
+    drawGrass(tuft.x * w, tuft.y * h, tuft.scale, tuft.lean);
+  }
+
   // River.
   drawRiver(w, h);
+
+  // Rocks.
+  for (const rock of rocks) {
+    drawRock(rock.x * w, rock.y * h, rock.scale, rock.seed);
+  }
 
   // Trees.
   for (const tree of trees) {
