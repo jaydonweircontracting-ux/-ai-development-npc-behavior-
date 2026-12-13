@@ -35,7 +35,7 @@ const WORLD = {
 };
 
 const npcs = [
-  { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff" },
+  { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff", health: 10, maxHealth: 10 },
 ];
 
 // A single line of water for a river, running across the world.
@@ -183,6 +183,35 @@ function drawGrass(x, y, scale, lean) {
   }
 }
 
+function drawHealthBar() {
+  const npc = npcs[0];
+  const x = 12, y = 12, w = 160, h = 20;
+  // Backing.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 6);
+  ctx.fill();
+  // Empty part.
+  ctx.fillStyle = "#3a3a3a";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 4);
+  ctx.fill();
+  // Health fill.
+  const frac = Math.max(0, Math.min(1, npc.health / npc.maxHealth));
+  if (frac > 0) {
+    ctx.fillStyle = "#35d435";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w * frac, h, 4);
+    ctx.fill();
+  }
+  // Number.
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(npc.health), x + w / 2, y + h / 2 + 1);
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -221,6 +250,9 @@ function draw() {
     ctx.strokeStyle = "#123a99";
     ctx.stroke();
   }
+
+  // Health bar, top left.
+  drawHealthBar();
 }
 
 window.addEventListener("resize", resize);
