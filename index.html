@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>NPC Behavior</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #2e9e44;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<script>
+"use strict";
+
+// The world: a 2D green void. NPCs are blue dots.
+// Start with one NPC, in the middle of the world.
+const WORLD = {
+  color: "#2e9e44",
+};
+
+const npcs = [
+  { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff" },
+];
+
+const canvas = document.getElementById("world");
+const ctx = canvas.getContext("2d");
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(window.innerWidth * dpr);
+  canvas.height = Math.round(window.innerHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+function draw() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  // Green void.
+  ctx.fillStyle = WORLD.color;
+  ctx.fillRect(0, 0, w, h);
+
+  // NPCs: blue dots. Positions are fractions of the screen,
+  // so a dot stays put when the window changes size.
+  for (const npc of npcs) {
+    const x = npc.x * w;
+    const y = npc.y * h;
+    ctx.beginPath();
+    ctx.arc(x, y, npc.radius, 0, Math.PI * 2);
+    ctx.fillStyle = npc.color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#123a99";
+    ctx.stroke();
+  }
+}
+
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", resize);
+resize();
+</script>
+</body>
+</html>
