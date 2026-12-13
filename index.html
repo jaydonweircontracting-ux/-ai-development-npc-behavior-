@@ -35,7 +35,10 @@ const WORLD = {
 };
 
 const npcs = [
-  { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff", health: 10, maxHealth: 10 },
+  { x: 0.5, y: 0.5, radius: 12, color: "#1e5eff",
+    health: 10, maxHealth: 10,
+    hunger: 10, maxHunger: 10,
+    water: 10, maxWater: 10 },
 ];
 
 // A single line of water for a river, running across the world.
@@ -183,9 +186,8 @@ function drawGrass(x, y, scale, lean) {
   }
 }
 
-function drawHealthBar() {
-  const npc = npcs[0];
-  const x = 12, y = 12, w = 160, h = 20;
+function drawBar(y, value, max, color) {
+  const x = 12, w = 160, h = 20;
   // Backing.
   ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
   ctx.beginPath();
@@ -196,10 +198,10 @@ function drawHealthBar() {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 4);
   ctx.fill();
-  // Health fill.
-  const frac = Math.max(0, Math.min(1, npc.health / npc.maxHealth));
+  // Fill.
+  const frac = Math.max(0, Math.min(1, value / max));
   if (frac > 0) {
-    ctx.fillStyle = "#35d435";
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.roundRect(x, y, w * frac, h, 4);
     ctx.fill();
@@ -209,7 +211,14 @@ function drawHealthBar() {
   ctx.font = "bold 14px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(String(npc.health), x + w / 2, y + h / 2 + 1);
+  ctx.fillText(String(value), x + w / 2, y + h / 2 + 1);
+}
+
+function drawBars() {
+  const npc = npcs[0];
+  drawBar(12, npc.health, npc.maxHealth, "#35d435");   // health, green
+  drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e");   // hunger, orange
+  drawBar(68, npc.water, npc.maxWater, "#2f7fe0");     // water, blue
 }
 
 function draw() {
@@ -251,8 +260,8 @@ function draw() {
     ctx.stroke();
   }
 
-  // Health bar, top left.
-  drawHealthBar();
+  // Bars, top left: health, hunger, water.
+  drawBars();
 }
 
 window.addEventListener("resize", resize);
