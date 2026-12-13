@@ -1886,9 +1886,21 @@ function updateNpc(npc, dt, w, h) {
         npc.state = "caring";
         npc.drinkTimer = 3;
       }
-    } else if (baby.water <= 5 && !npc.carryingWater) {
+    } else if (baby.water <= 5 && !npc.carryingWater &&
+               npc.discoveries.includes("water") && npc.fear < 9) {
       npc.state = "toFetchWater";
       think(npc, `My baby's thirsty. To the river I go`);
+    } else if (baby.water <= 5 && !npc.carryingWater) {
+      // Doesn't know water yet, or too scared: panic once, then
+      // go do what they can instead of looping by the river.
+      if (gameMinutes >= (npc.panicUntil || 0)) {
+        think(npc, npc.fear >= 9 ? "😨 Too scared of the river!" :
+                   "😰 I don't know how to get water!");
+        npc.feeling = Math.max(1, npc.feeling - 0.5);
+        npc.panicUntil = gameMinutes + 120;
+        remember(npc, "Couldn't get water for the baby. I need to learn");
+      }
+      npc.state = "returning";
     } else if (moveToward(npc, baby.x, baby.y, dt, w, h)) {
       npc.state = "caring";
       npc.drinkTimer = 3;
