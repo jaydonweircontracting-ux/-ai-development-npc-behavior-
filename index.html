@@ -984,7 +984,15 @@ function advanceTime(minutes) {
       // hate each other, playing and working together when close,
       // partnership and family when love grows.
       const bothAdults = npcAge(a) >= 18 && npcAge(b) >= 18;
-      if (relAB <= 2 && bothAdults && Math.random() < 0.4) {
+      if (relAB <= 2 && bothAdults && Math.random() < 0.25) {
+        const leaver = Math.random() < 0.5 ? a : b;
+        leaver.homeX = Math.max(0.1, Math.min(9.9, leaver.homeX + (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random())));
+        leaver.homeY = Math.max(0.1, Math.min(0.6, leaver.homeY + (Math.random() - 0.5) * 0.3));
+        leaver.partnerId = null;
+        think(leaver, "😠 I'm leaving. Starting again elsewhere", true);
+        remember(leaver, `Left. New home, new fire, new hut`);
+        leaver.state = "returning";
+      } else if (relAB <= 2 && bothAdults && Math.random() < 0.4) {
         a.health = Math.max(1, a.health - 1);
         b.health = Math.max(1, b.health - 1);
         a.fear = Math.min(10, a.fear + 1);
