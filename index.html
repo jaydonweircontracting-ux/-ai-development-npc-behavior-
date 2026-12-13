@@ -2171,7 +2171,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "toBed") return "Bedtime";
   if (npc.state === "sleeping") return "Sleeping";
   if (npc.state === "toRest" || npc.state === "resting") return "Resting";
-  if (npc.state === "takingBreak") return "Taking a break";
+  if (npc.state === "takingBreak") return npc.fear >= 6 ? "Gathering courage" : "Thinking it over";
   if (npc.state === "toCare" || npc.state === "caring") return "Caring for baby";
   if (npc.state === "infant") return npc.hunger <= 5 ? "Hungry baby" : npc.water <= 5 ? "Thirsty baby" : "Baby";
   if (npc.state === "toInspect" || npc.state === "inspecting") return "Inspecting 🔍";
@@ -2675,7 +2675,7 @@ const THOUGHTS = {
   toInspect: ["What's that?", "I feel like discovering", "Let me look closer", "Curious about this"],
   inspecting: ["Interesting...", "So that's how it works", "Learning", "Noted"],
   wandering: ["Just thinking", "Nice day", "What next?", "Wandering thoughts"],
-  takingBreak: ["Taking a break", "So tired", "Rest a bit", "Pacing helps me think"],
+  takingBreak: ["Thinking it over", "Gathering courage", "Learning as I go", "Pacing helps me think", "Steady... I can do this"],
   toBed: ["Bedtime", "Sleep soon", "Long day", "To bed"],
   sleeping: ["Zzz", "Dreaming...", "Sleep well", "Resting"],
   toRest: ["Need rest", "Recovering", "Sit down a while", "Healing up"],
