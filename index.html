@@ -847,6 +847,21 @@ function advanceTime(minutes) {
     if (gameMinutes - poops[i].born > 2 * 24 * 60) poops.splice(i, 1);
   }
 
+  // First thing: go up to each other, stop, inspect and
+  // communicate before anything else.
+  for (const npc of npcs) {
+    if (npc.dead || npcAge(npc) < 4 || npc.metEveryone) continue;
+    const other = npcs.find(o => o !== npc && !o.dead && npcAge(o) >= 4 &&
+      !(npc.inspectedPeople && npc.inspectedPeople[o.id]));
+    if (other && Math.hypot(other.x - npc.x, other.y - npc.y) > 0.07) {
+      npc.state = "approaching";
+      npc.approachTarget = other;
+    } else if (!other) {
+      npc.metEveryone = true;
+      const baby = npcs.find(o => npcAge(o) < 4 && !o.dead);
+      if (baby) think(npc, "👶 What is that small thing?");
+    }
+  }
   // Communication: NPCs near each other talk now and then.
   // Similar personalities get along and feeling rises; clashing
   // personalities upset each other and feeling drops.
@@ -2669,6 +2684,10 @@ function updateNpc(npc, dt, w, h) {
         npc.wanderTarget = null;
         npc.drinkTimer = 2 + Math.random() * 3;
       }
+    }
+  } else if (npc.state === "approaching" && npc.approachTarget) {
+    if (moveToward(npc, npc.approachTarget.x, npc.approachTarget.y, dt, w, h)) {
+      npc.state = "idle";
     }
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
