@@ -3036,7 +3036,7 @@ function learn(npc, amount) {
 function refreshKnowledge(npc) {
   const i = npc.intelligence;
   const k = npc.knowledge;
-  if (i >= 120 && npc.inspected && npc.inspected.grass && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
+  if (i >= 650 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
   if (i >= 150 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
   if (i >= 200 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
   if (i >= 300 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
@@ -3419,7 +3419,7 @@ function drawMemoriesPanel(w, h) {
   ctx.fillText(`${trait(npc.cleanliness)} clean · ${trait(npc.ambition)} ambitious · ${trait(npc.laziness)} lazy`, x + 16, ly); ly += 22;
   ctx.fillStyle = "#9be15d";
   const unlocks = [
-    ["Farming 120", npc.knowledge.farmWheat], ["Storing 150", npc.knowledge.storeFood],
+    ["Farming 650", npc.knowledge.farmWheat], ["Storing 150", npc.knowledge.storeFood],
     ["Wood 200", npc.knowledge.chopTrees], ["Mining 250", npc.intelligence >= 250],
     ["Bread/Woodcraft 300", npc.knowledge.craftBread], ["Fire 350", npc.knowledge.fire],
     ["Campfire 380", !!campfire], ["Hut 450", npc.knowledge.buildHut],
@@ -3437,7 +3437,7 @@ function drawMemoriesPanel(w, h) {
   ctx.font = "13px system-ui, sans-serif";
   const inv = npc.inventory;
   const recipes = [
-    ["Farming (plant seeds)", npc.knowledge.farmWheat, `int 120 · seeds ${inv.grassSeed}`],
+    ["Farming (plant seeds)", npc.knowledge.farmWheat, `int 650 · seeds ${inv.grassSeed}`],
     ["Bread (2 wheat)", npc.knowledge.craftBread, `int 300 · wheat ${inv.wheat}/2`],
     ["Sticks (1 log → 4)", npc.knowledge.craftWood, `int 300 · logs ${inv.logs}/1`],
     ["Planks (1 log → 2)", npc.knowledge.craftWood, `int 300 · logs ${inv.logs}/1`],
