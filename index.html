@@ -583,12 +583,26 @@ function advanceTime(minutes) {
 }
 
 let showMemories = false;
+let showBars = false;   // tap the blue dot to show his bars
 
 function memoriesButtonRect(w, h) {
   return { x: w - 118, y: h - 52, w: 106, h: 40 };
 }
 
 canvas.addEventListener("pointerdown", (e) => {
+  const cb = closeBarsRect();
+  if (showBars && e.clientX >= cb.x && e.clientX <= cb.x + cb.w &&
+      e.clientY >= cb.y && e.clientY <= cb.y + cb.h) {
+    showBars = false;
+    return;
+  }
+  // Tapping the blue dot toggles his bars.
+  const npc = npcs[0];
+  if (npc && Math.hypot(e.clientX - npc.x * window.innerWidth,
+                        e.clientY - npc.y * window.innerHeight) < 36) {
+    showBars = !showBars;
+    return;
+  }
   const mb = memoriesButtonRect(window.innerWidth, window.innerHeight);
   if (e.clientX >= mb.x && e.clientX <= mb.x + mb.w &&
       e.clientY >= mb.y && e.clientY <= mb.y + mb.h) {
@@ -2290,8 +2304,12 @@ function draw() {
   // Day/night tint over the world, under the HUD.
   drawLighting(w, h);
 
-  // Bars, top left: health, hunger, water.
-  drawBars();
+  // Bars appear when the blue dot is tapped; Close hides them
+  // so they don't block the screen.
+  if (showBars) {
+    drawBars();
+    drawCloseBarsButton();
+  }
 
   // World clock, top right, with fast-forward buttons under it.
   drawClock(w);
@@ -2299,6 +2317,23 @@ function draw() {
   drawTemp(w);
   drawMemoriesButton(w, h);
   if (showMemories) drawMemoriesPanel(w, h);
+}
+
+function closeBarsRect() {
+  return { x: 100, y: 372, w: 90, h: 34 };
+}
+
+function drawCloseBarsButton() {
+  const b = closeBarsRect();
+  ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("Close", b.x + b.w / 2, b.y + b.h / 2 + 1);
 }
 
 function drawMemoriesButton(w, h) {
