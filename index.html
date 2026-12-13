@@ -2789,6 +2789,12 @@ function draw() {
       ctx.lineWidth = 2;
       ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
       ctx.stroke();
+      // Age number inside the dot: baby says 1, adult says 25.
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `bold ${Math.max(9, npc.radius * ageScale(npc))}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(Math.floor(npcAge(npc))), x, y + 1);
     }
     // Need label above the dot (or over the hut roof).
     let label = npcNeedLabel(npc);
