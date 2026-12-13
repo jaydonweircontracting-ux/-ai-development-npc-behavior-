@@ -354,6 +354,58 @@ function drawFastForward(w) {
 // food or water sits at 0, HP drains 1 per game hour, down to 1.
 // If 24 hours pass starving with no food or water increase, HP
 // hits 0 and the dot turns grey.
+// Real conversation: topics come from their actual lives right
+// now — needs, discoveries, memories, the baby, plans — and
+// evolve as they go. No looped greetings: each pair remembers
+// recent topics and moves on to new ones.
+const conversationHistory = {};
+function conversationLines(a, b, relAB) {
+  const hour = (gameMinutes % 1440) / 60;
+  const topics = [];
+  const baby = npcs.find(o => npcAge(o) < 2);
+  if (baby && (a.childId === baby.id || b.childId === baby.id)) {
+    topics.push([`${baby.name} kept me up last night`, "Mine too. Worth it though"],
+                [`${baby.name} is growing so fast`, "Already? Feels like yesterday"],
+                [`Did ${baby.name} eat today?`, "Yes, fed and changed"]);
+  }
+  if (a.partnerId === b.id) {
+    topics.push(["I was thinking about our future", "Me too. A bigger hut one day"],
+                ["You make this place feel like home", "We built this together"]);
+  }
+  const recentA = a.memories[a.memories.length - 1];
+  if (recentA && !recentA.text.startsWith("Met")) {
+    topics.push([`Guess what — ${recentA.text.toLowerCase()}`, "Really? Tell me more"]);
+  }
+  const unknown = a.discoveries.filter(d => !b.discoveries.includes(d));
+  if (unknown.length) {
+    topics.push([`I figured out ${unknown[0]}. Want me to show you?`, "Yes please, show me"]);
+  }
+  if (a.hunger <= 5) topics.push(["I'm getting hungry. Any food stored?", "Check the mushrooms"]);
+  if (a.water <= 5) topics.push(["Thirsty work today", "River's right there"]);
+  if (a.warmth <= 5) topics.push(["It's freezing tonight", "Fire helps. Stay close"]);
+  if (a.energy <= 3) topics.push(["I'm exhausted", "Rest. I'll keep watch"]);
+  if (a.fear >= 7) topics.push(["Something out there scares me", "Stay near home"]);
+  if (hour < 10) topics.push(["Morning. What's the plan today?", "Food first, then work"]);
+  if (hour >= 18) topics.push(["Getting dark soon", "Let's finish up and rest"]);
+  if (campfire) topics.push(["The fire makes nights bearable", "Best thing we ever made"]);
+  if (hut) topics.push(["The hut keeps the cold out", "We should build another room"]);
+  else topics.push(["We need a proper shelter", "Logs first. Then we build"]);
+  if (relAB >= 7) topics.push(["Glad you're here. I mean it", "Same. We survive together"],
+                               ["Remember when we first met?", "Oonga boonga days 😄"]);
+  if (relAB <= 3) topics.push(["You took more than your share", "I worked for it"],
+                               ["We need to talk about yesterday", "Not now"]);
+  topics.push(["What do you think is beyond the river?", "One day we'll find out"],
+              ["The wheat's coming along", "Bread soon, if the crops live"]);
+  const key = `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`;
+  conversationHistory[key] = conversationHistory[key] || [];
+  const fresh = topics.filter(t => !conversationHistory[key].includes(t[0]));
+  const pool = fresh.length ? fresh : topics;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  conversationHistory[key].push(pick[0]);
+  if (conversationHistory[key].length > 6) conversationHistory[key].shift();
+  return pick;
+}
+
 function advanceTime(minutes) {
   gameMinutes += minutes;
 
@@ -767,17 +819,7 @@ function advanceTime(minutes) {
            [`Shh, it's okay, I'm here`, "Ma ma..."],
            [`Peekaboo!`, "😄 Goo!"],
            [`Are you hungry, little one?`, "Da da!"]]
-        : compatibility >= 7
-        ? [[`Good to see you, ${b.name}`, "Always a pleasure"],
-           ["We should work together", "Agreed, let's plan"],
-           ["You're a good friend", "Same to you"]]
-        : compatibility <= 3
-        ? [["Leave me alone", "Gladly"],
-           ["You again?", "Don't start"],
-           ["We don't get along", "Clearly"]]
-        : [["Hello", "Hello there"],
-           ["How's survival going?", "One day at a time"],
-           ["Seen anything new?", "Still discovering"]];
+        : [conversationLines(a, b, relAB)];
       const pair = lines[Math.floor(Math.random() * lines.length)];
       if (babyTalk) {
         think(adult, pair[0], true);
