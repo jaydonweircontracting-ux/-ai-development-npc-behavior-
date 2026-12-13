@@ -56,6 +56,7 @@ const npcs = [
     bathroom: 0,   // 0 empty, 10 instant relief
     bodyHealth: 10,   // body health / disease resistance, separate from HP
     flu: false, coldExposure: 0, fluGoodMinutes: 0, recoveryBoostUntil: 0,
+    learnedHygiene: false,   // learned from getting sick near poop
     insulation: 0,   // clothing will raise this and negate cold drain
     state: "idle", drinkTimer: 0,
     inventory: { grassSeed: 0, wheat: 0, bread: 0, mushroom: 0, logs: 0, sticks: 0, planks: 0, stone: 0, flint: 0 },
@@ -456,8 +457,10 @@ function advanceTime(minutes) {
       poops.push({ x: npc.x, y: npc.y, born: gameMinutes });
       npc.bathroom = 0;
       npc.justPooped = 3;
+      poopLesson(npc, npc.x, npc.y, window.innerHeight);
     }
     if (npc.justPooped > 0) npc.justPooped -= minutes;
+    if (npc.justLearned > 0) npc.justLearned -= minutes;
     // Body health: poop nearby, low food/water and cold drag it
     // down; clean, fed, warm conditions slowly restore it. Under
     // 4 recovery is much slower. At 0 he takes HP damage.
@@ -974,6 +977,26 @@ function houseTask(npc, w, h) {
   return false;
 }
 
+// The outhouse: a little bathroom hut built with wood, away from
+// the house but nearby. Wanted once he has a hut and has learned
+// hygiene (or is smart enough to know).
+function outhouseTask(npc, w, h) {
+  if (outhouse || !hut) return false;
+  if (!npc.learnedHygiene && npc.intelligence < 5) return false;
+  if (npc.energy < 1) return false;
+  if (npc.inventory.logs >= OUTHOUSE_LOG_COST) {
+    npc.state = "toBuildOuthouse";
+    npc.buildSite = null;
+    return true;
+  }
+  if (npc.knowledge.chopTrees && trees.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
+    npc.state = "toTree";
+    npc.targetTree = null;
+    return true;
+  }
+  return false;
+}
+
 // Curiosity woodworking when relaxing or food is secure: keep a
 // log stockpile, craft sticks and planks.
 function curiosityTask(npc, w, h) {
@@ -1039,6 +1062,25 @@ function pickCampfireSite(npc, w, h) {
     return { x, y };
   }
   return { x: npc.homeX + 0.13, y: npc.homeY + 0.09 };
+}
+
+// Outhouse site: away from the house and campfire, but nearby,
+// clear of field and river.
+function pickOuthouseSite(npc, w, h) {
+  const candidates = [
+    [npc.homeX - 0.28, npc.homeY - 0.05], [npc.homeX + 0.28, npc.homeY - 0.05],
+    [npc.homeX - 0.24, npc.homeY + 0.1], [npc.homeX + 0.24, npc.homeY + 0.1],
+  ];
+  for (const [x, y] of candidates) {
+    if (x * w < 40 || x * w > w - 40 || y * h < 300 || y * h > h - 60) continue;
+    if (y * h > riverYAt(x * w, h) - river.width / 2 - 50) continue;
+    if (insideField(x, y, w, h)) continue;
+    if (hut && Math.hypot((hut.x - x) * w, (hut.y - y) * h) < 90) continue;
+    if (campfire && Math.hypot((campfire.x - x) * w, (campfire.y - y) * h) < 80) continue;
+    if (!trees.every(t => Math.hypot((t.x - x) * w, (t.y - y) * h) > 45)) continue;
+    return { x, y };
+  }
+  return { x: npc.homeX - 0.28, y: npc.homeY - 0.05 };
 }
 
 function isBedtime() {
@@ -1163,6 +1205,8 @@ function updateNpc(npc, dt, w, h) {
         npc.targetTuft = null;
       } else if (houseTask(npc, w, h)) {
         // The want for a house, worked on after survival.
+      } else if (outhouseTask(npc, w, h)) {
+        // Bathroom hut away from the house, but nearby.
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < seedTarget(npc) &&
                  grass.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
         npc.state = "toSeed";
@@ -1195,16 +1239,23 @@ function updateNpc(npc, dt, w, h) {
 
   if (npc.state === "toBathroom") {
     if (!npc.bathroomSpot) {
-      // A spot away from home, field and river, on his side.
-      const candidates = [
-        [npc.homeX - 0.22, npc.homeY - 0.12], [npc.homeX + 0.22, npc.homeY - 0.12],
-        [npc.homeX - 0.25, npc.homeY + 0.08], [npc.homeX + 0.05, npc.homeY - 0.2],
-      ];
-      const spot = candidates.find(([x, y]) =>
-        x > 0.05 && x < 0.95 && y > 0.05 &&
-        y * h < riverYAt(x * w, h) - river.width / 2 - 30 &&
-        !insideField(x, y, w, h)) || [npc.homeX - 0.2, npc.homeY];
-      npc.bathroomSpot = { x: spot[0], y: spot[1] };
+      if (outhouse) {
+        // Use the outhouse: away from the house, but nearby.
+        npc.bathroomSpot = { x: outhouse.x, y: outhouse.y + 0.03 };
+      } else {
+        // Learned or smart: far corners. Otherwise a spot away
+        // from home, field and river, on his side.
+        const smart = npc.learnedHygiene || npc.intelligence >= 7;
+        const candidates = smart
+          ? [[0.08, 0.1], [0.92, 0.1], [0.08, 0.55], [0.92, 0.55]]
+          : [[npc.homeX - 0.22, npc.homeY - 0.12], [npc.homeX + 0.22, npc.homeY - 0.12],
+             [npc.homeX - 0.25, npc.homeY + 0.08], [npc.homeX + 0.05, npc.homeY - 0.2]];
+        const spot = candidates.find(([x, y]) =>
+          x > 0.05 && x < 0.95 && y > 0.05 &&
+          y * h < riverYAt(x * w, h) - river.width / 2 - 30 &&
+          !insideField(x, y, w, h)) || [npc.homeX - 0.2, npc.homeY];
+        npc.bathroomSpot = { x: spot[0], y: spot[1] };
+      }
     }
     if (moveToward(npc, npc.bathroomSpot.x, npc.bathroomSpot.y, dt, w, h)) {
       npc.state = "relieving";
@@ -1213,7 +1264,10 @@ function updateNpc(npc, dt, w, h) {
   } else if (npc.state === "relieving") {
     npc.drinkTimer -= dt;
     if (npc.drinkTimer <= 0) {
-      poops.push({ x: npc.x, y: npc.y + 0.015, born: gameMinutes });
+      if (!outhouse) {
+        poops.push({ x: npc.x, y: npc.y + 0.015, born: gameMinutes });
+        poopLesson(npc, npc.x, npc.y, h);
+      }
       npc.bathroom = 0;
       npc.justPooped = 3;
       npc.bathroomSpot = null;
@@ -1559,6 +1613,25 @@ function updateNpc(npc, dt, w, h) {
       npc.buildSite = null;
       npc.state = "returning";
     }
+  } else if (npc.state === "toBuildOuthouse") {
+    if (!npc.buildSite) npc.buildSite = pickOuthouseSite(npc, w, h);
+    if (!npc.buildSite) {
+      npc.state = "returning";
+    } else if (moveToward(npc, npc.buildSite.x, npc.buildSite.y + 0.035, dt, w, h)) {
+      npc.state = "buildingOuthouse";
+      npc.drinkTimer = 8;
+    }
+  } else if (npc.state === "buildingOuthouse") {
+    npc.drinkTimer -= dt * ((0.45 + npc.intelligence * 0.09 + (npc.feeling - 5) * 0.02) * Math.max(0.5, Math.min(1.1, effectiveSight(npc) / 7)));
+    if (npc.drinkTimer <= 0) {
+      if (npc.inventory.logs >= OUTHOUSE_LOG_COST && npc.buildSite) {
+        npc.inventory.logs -= OUTHOUSE_LOG_COST;
+        outhouse = npc.buildSite;
+        npc.energy -= 1;
+      }
+      npc.buildSite = null;
+      npc.state = "returning";
+    }
   } else if (npc.state === "toRest") {
     const door = hutDoor();
     const tx = door ? door.x : npc.homeX;
@@ -1635,6 +1708,7 @@ function npcNeedLabel(npc) {
   if (npc.upsetTimer > 0) return "Upset! 😠";
   if (darkness() > 0.4 && effectiveSight(npc) < 4.5 && !campfire &&
       npc.state !== "sleeping") return "Too dark!";
+  if (npc.justLearned > 0) return "Learned! 💡";
   if (npc.flu) return "Flu 🤒";
   if (npc.justPooped > 0) return "💩";
   if (npc.state === "toBathroom" || npc.state === "relieving") return "Bathroom!";
@@ -1657,6 +1731,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "chopping") return "Chopping";
   if (npc.state === "craftingWood") return npc.craftItem === "sticks" ? "Crafting sticks" : "Crafting planks";
   if (npc.state === "toBuild" || npc.state === "building") return "Building hut";
+  if (npc.state === "toBuildOuthouse" || npc.state === "buildingOuthouse") return "Building outhouse";
   if (npc.justDiscoveredFire > 0) return "Fire! 🔥";
   if (npc.state === "toRock" || npc.state === "mining") return "Mining stone";
   if (npc.state === "discoveringFire") return "Trying fire";
@@ -1813,6 +1888,8 @@ function drawCrops(w, h) {
 // sleep and rest, and leaves in the morning.
 let hut = null;   // { x, y } fractions, door at bottom centre
 const HUT_LOG_COST = 10;
+let outhouse = null;   // bathroom hut, away from the house but nearby
+const OUTHOUSE_LOG_COST = 8;
 
 function hutDoor() {
   return hut ? { x: hut.x, y: hut.y + 0.035 } : null;
@@ -1847,6 +1924,29 @@ let campfire = null;   // { x, y } fractions
 
 function nearFire(npc) {
   return campfire && Math.hypot(npc.x - campfire.x, npc.y - campfire.y) < 0.18;
+}
+
+function drawOuthouse(w, h) {
+  if (!outhouse) return;
+  const x = outhouse.x * w, y = outhouse.y * h;
+  // Narrow wooden box with a slanted roof and a crescent door.
+  ctx.fillStyle = "#7a5230";
+  ctx.fillRect(x - 14, y - 26, 28, 34);
+  ctx.fillStyle = "#5d3d22";
+  ctx.beginPath();
+  ctx.moveTo(x - 18, y - 26);
+  ctx.lineTo(x + 18, y - 32);
+  ctx.lineTo(x + 18, y - 24);
+  ctx.lineTo(x - 18, y - 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#4a3018";
+  ctx.fillRect(x - 8, y - 18, 16, 26);
+  ctx.strokeStyle = "#e8dcc0";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y - 10, 4, Math.PI * 0.3, Math.PI * 1.7);
+  ctx.stroke();
 }
 
 function drawCampfire(w, h) {
@@ -1927,6 +2027,20 @@ function nearPoop(npc) {
   return !npc.insideHut && poops.some(p => Math.hypot(npc.x - p.x, npc.y - p.y) < 0.045);
 }
 
+// Pooping by the water or around the living area makes him sick,
+// and he learns from it: intelligence goes up and he starts
+// going to the far corners (and wants an outhouse).
+function poopLesson(npc, x, y, h) {
+  const nearHome = Math.hypot(x - npc.homeX, y - npc.homeY) < 0.15;
+  const nearWater = Math.abs(y * h - riverYAt(x * window.innerWidth, h)) < river.width;
+  if ((nearHome || nearWater) && !npc.learnedHygiene) {
+    npc.bodyHealth = Math.max(0, npc.bodyHealth - 1);   // got sick
+    npc.learnedHygiene = true;
+    npc.intelligence = Math.min(10, npc.intelligence + 1);
+    npc.justLearned = 4;
+  }
+}
+
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -1964,6 +2078,7 @@ function draw() {
   // Hut and campfire.
   drawPoops(w, h);
   drawHut(w, h);
+  drawOuthouse(w, h);
   drawCampfire(w, h);
 
   // NPCs: blue dots, grey when dead. Inside the hut, the dot is
@@ -2045,6 +2160,7 @@ requestAnimationFrame(tick);
 window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, cellBlocked,
                    get hut() { return hut; },
                    get campfire() { return campfire; },
+                   get outhouse() { return outhouse; },
                    get minutes() { return gameMinutes; },
                    get ffQueue() { return ffQueue; },
                    darkness, effectiveSight };
