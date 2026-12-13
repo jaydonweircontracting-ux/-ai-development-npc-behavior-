@@ -171,11 +171,21 @@ function drawFastForward(w) {
   }
 }
 
+// Advance world time and drain needs. Food drains 1 per 3 game
+// hours, water 1 per 2 game hours. Neither goes below 0.
+function advanceTime(minutes) {
+  gameMinutes += minutes;
+  for (const npc of npcs) {
+    npc.hunger = Math.max(0, npc.hunger - minutes / 180);
+    npc.water = Math.max(0, npc.water - minutes / 120);
+  }
+}
+
 canvas.addEventListener("pointerdown", (e) => {
   for (const b of ffButtonRects(window.innerWidth)) {
     if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
         e.clientY >= b.y && e.clientY <= b.y + b.h) {
-      gameMinutes += b.hours * 60;
+      advanceTime(b.hours * 60);
       draw();
       break;
     }
@@ -296,7 +306,7 @@ function drawBar(y, value, max, color, label) {
   ctx.font = "bold 14px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(String(value), x + w / 2, y + h / 2 + 1);
+  ctx.fillText(String(Math.ceil(value)), x + w / 2, y + h / 2 + 1);
 }
 
 function drawBars() {
@@ -397,7 +407,7 @@ function tick(now) {
   const elapsedSeconds = (now - lastTick) / 1000;
   lastTick = now;
   const before = Math.floor(gameMinutes);
-  gameMinutes += elapsedSeconds;   // 1 game minute per real second
+  advanceTime(elapsedSeconds);   // 1 game minute per real second
   if (Math.floor(gameMinutes) !== before) draw();
   requestAnimationFrame(tick);
 }
