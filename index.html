@@ -2738,6 +2738,13 @@ function updateNpc(npc, dt, w, h) {
     // Baby sleeps at night like everyone, all bars same system.
     const hour = (gameMinutes % 1440) / 60;
     npc.energy = Math.max(0, npc.energy - dt / 90);   // babies tire quicker
+    // Random naps every 4-7 hours, day or night.
+    if (!npc.nextNap) npc.nextNap = gameMinutes + (4 + Math.random() * 3) * 60;
+    if (gameMinutes >= npc.nextNap && npc.hunger > 3 && npc.water > 3) {
+      npc.energy = Math.min(npc.energyCap, npc.energy + dt / 20);
+      if (npc.energy >= npc.energyCap - 0.1) npc.nextNap = gameMinutes + (4 + Math.random() * 3) * 60;
+      return;
+    }
     if ((hour >= 18 || hour < 7 || npc.energy <= 2) && npc.hunger > 3 && npc.water > 3) {
       npc.energy = Math.min(npc.energyCap, npc.energy + dt / 30);
       return;
