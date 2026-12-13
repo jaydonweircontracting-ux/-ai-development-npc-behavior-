@@ -861,9 +861,12 @@ function advanceTime(minutes) {
         : [conversationLines(a, b, relAB)];
       const pair = lines[Math.floor(Math.random() * lines.length)];
       if (babyTalk) {
+        adult.talkingWithAdult = false;
         think(adult, pair[0], true);
         setTimeout(() => think(baby, pair[1], true), 1200);
       } else {
+        a.talkingWithAdult = npcAge(b) >= 4;
+        b.talkingWithAdult = npcAge(a) >= 4;
         // Question, reply, then vice versa: a real exchange.
         // Memories update from what they learn about each other.
         think(a, pair[0], true);
@@ -3136,7 +3139,11 @@ function think(npc, text, conversation = false) {
       // Simple but complete sentences, never cut mid-word.
       text = text.split(".")[0] + ".";
     }
-    npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 0.08);
+    // Language only grows talking with other adults/children who
+    // can talk back — never from baby talk or talking to yourself.
+    if (npc.talkingWithAdult) {
+      npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 0.08);
+    }
   }
   npc.thought = text;
   npc.thoughtUntil = gameMinutes + 3;
