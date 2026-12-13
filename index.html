@@ -3265,7 +3265,7 @@ let camX = 0, camY = 0, camZoom = 1, camFree = false;
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const focus = npcs.find(n => n.id === selectedId) || npcs[0];
+  const focus = selectedNpc || npcs[0];
   if (focus && !camFree) {
     camX = focus.x * w - w / (2 * camZoom);
     camY = focus.y * h - h / (2 * camZoom);
