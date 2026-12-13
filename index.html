@@ -186,8 +186,19 @@ function drawGrass(x, y, scale, lean) {
   }
 }
 
-function drawBar(y, value, max, color) {
-  const x = 12, w = 160, h = 20;
+function drawBar(y, value, max, color, label) {
+  const x = 44, w = 160, h = 20;
+  // Label beside the bar.
+  if (label) {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = 3;
+    ctx.fillText(label, x - 8, y + h / 2 + 1);
+    ctx.shadowBlur = 0;
+  }
   // Backing.
   ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
   ctx.beginPath();
@@ -216,7 +227,7 @@ function drawBar(y, value, max, color) {
 
 function drawBars() {
   const npc = npcs[0];
-  drawBar(12, npc.health, npc.maxHealth, "#35d435");   // health, green
+  drawBar(12, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
   drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e");   // hunger, orange
   drawBar(68, npc.water, npc.maxWater, "#2f7fe0");     // water, blue
 }
