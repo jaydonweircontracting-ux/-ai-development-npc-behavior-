@@ -46,6 +46,11 @@ const npcs = [
     intelligence: 80 + Math.floor(Math.pow(Math.random(), 1.5) * 520),   // 1-1000 scale
     focus: ["balanced", "farmer", "builder", "firekeeper"][Math.floor(Math.random() * 4)],
     laziness: Math.random(),
+    // Simulated personality traits, rolled fresh each game.
+    curiosity: Math.random(),     // explores, experiments, takes risks
+    caution: Math.random(),       // tops up needs early, avoids danger
+    cleanliness: Math.random(),   // bathroom far away, cleans, washes
+    ambition: Math.random(),      // bigger stockpiles, works longer
     // Internal personality 1-10: 1 = grumpy loner, 10 = cheerful
     // and social. Drives dialogue style later and how easily
     // others upset them. Feeling is their current mood, 1-10.
@@ -834,13 +839,13 @@ function seedTarget(npc) {
   if (npc.inventory.bread >= 12) return 0;
   if (npc.inventory.bread >= 6) return 4;
   // Stupid NPCs stockpile less; smart ones plan ahead.
-  return Math.round(SEED_TARGET * (0.5 + smarts(npc) * 0.05));
+  return Math.round(SEED_TARGET * (0.5 + smarts(npc) * 0.05) * (0.7 + npc.ambition * 0.6));
 }
 
 function mushroomTarget(npc) {
   if (npc.inventory.bread >= 12) return 2;
   if (npc.inventory.bread >= 6) return 4;
-  return Math.round(MUSHROOM_STORE_TARGET * (0.5 + smarts(npc) * 0.05));
+  return Math.round(MUSHROOM_STORE_TARGET * (0.5 + smarts(npc) * 0.05) * (0.7 + npc.ambition * 0.6));
 }
 
 function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
@@ -908,7 +913,7 @@ function urgentNeed(npc) {
 function normalNeed(npc) {
   // Low HP: top up food and water sooner to stay in healing range.
   // Smart NPCs top up early; stupid ones wait until they're worse.
-  let threshold = smarts(npc) >= 8 ? 6 : smarts(npc) <= 3 ? 4 : NEED_THRESHOLD;
+  let threshold = (smarts(npc) >= 8 ? 6 : smarts(npc) <= 3 ? 4 : NEED_THRESHOLD) + (npc.caution > 0.7 ? 1 : 0);
   if (npc.health <= 6) threshold = Math.max(threshold, 7);
   const options = [];
   if (npc.water <= threshold) options.push(["water", npc.water]);
@@ -1182,7 +1187,7 @@ function updateNpc(npc, dt, w, h) {
     // before doing anything else.
     npc.state = "toWash";
   }
-  else if (!critical && npc.bathroom >= 7.5 &&
+  else if (!critical && npc.bathroom >= 7.5 - npc.cleanliness * 1.5 &&
            npc.state !== "toBathroom" && npc.state !== "relieving" &&
            (npc.state !== "sleeping" || npc.bathroom >= 9.5)) {
     // Bathroom at 7-8: go find a spot away from home and relieve
@@ -1664,7 +1669,7 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
       // Flint and sticks: a chance to discover fire.
-      if (Math.random() < 0.05 + smarts(npc) * 0.09) {
+      if (Math.random() < 0.05 + smarts(npc) * 0.09 + npc.curiosity * 0.1) {
         npc.knowledge.fire = true;
         npc.justDiscoveredFire = 4;   // label timer
         discover(npc, "fire", "Discovered fire with flint and sticks", 50);
@@ -1830,9 +1835,11 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer -= dt * workRate(npc);
     } else {
       if (!npc.wanderTarget) {
+        // Curious personalities explore farther from home.
+        const range = 0.6 + npc.curiosity * 0.9;
         npc.wanderTarget = {
-          x: npc.homeX + (Math.random() * 0.24 - 0.12),
-          y: npc.homeY + (Math.random() * 0.16 - 0.08),
+          x: npc.homeX + (Math.random() * 0.24 - 0.12) * range,
+          y: npc.homeY + (Math.random() * 0.16 - 0.08) * range,
         };
       }
       if (moveToward(npc, npc.wanderTarget.x, npc.wanderTarget.y, dt, w, h, 25)) {
@@ -2407,7 +2414,12 @@ function drawMemoriesPanel(w, h) {
   ctx.fillText(`Discoveries & Memories`, x + 16, ly); ly += 26;
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillStyle = "#f2c531";
-  ctx.fillText(`Intelligence ${npc.intelligence}/1000`, x + 16, ly); ly += 20;
+  ctx.fillText(`Intelligence ${Math.round(npc.intelligence)}/1000`, x + 16, ly); ly += 20;
+  ctx.fillStyle = "#2ec4b6";
+  ctx.font = "13px system-ui, sans-serif";
+  const trait = v => v > 0.75 ? "very" : v > 0.5 ? "quite" : v > 0.25 ? "a bit" : "not";
+  ctx.fillText(`${npc.focus} · ${trait(npc.curiosity)} curious · ${trait(npc.caution)} cautious`, x + 16, ly); ly += 18;
+  ctx.fillText(`${trait(npc.cleanliness)} clean · ${trait(npc.ambition)} ambitious · ${trait(npc.laziness)} lazy`, x + 16, ly); ly += 22;
   ctx.fillStyle = "#9be15d";
   const unlocks = [
     ["Farming 120", npc.knowledge.farmWheat], ["Storing 150", npc.knowledge.storeFood],
