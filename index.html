@@ -878,9 +878,19 @@ function advanceTime(minutes) {
       npc.state = "approaching";
       npc.approachTarget = other;
     } else if (!other) {
-      npc.metEveryone = true;
-      const baby = npcs.find(o => npcAge(o) < 4 && !o.dead);
-      if (baby) think(npc, "👶 What is that small thing?");
+      const baby = npcs.find(o => npcAge(o) < 4 && !o.dead &&
+        !(npc.inspectedPeople && npc.inspectedPeople[o.id]));
+      if (baby && Math.hypot(baby.x - npc.x, baby.y - npc.y) > 0.06) {
+        npc.state = "approaching";
+        npc.approachTarget = baby;
+      } else if (baby) {
+        npc.inspectedPeople = npc.inspectedPeople || {};
+        npc.inspectedPeople[baby.id] = true;
+        think(npc, "👶🤔🧐 What is that small thing?");
+        remember(npc, `Inspected the baby ${baby.name}`);
+      } else {
+        npc.metEveryone = true;
+      }
     }
   }
   // Communication: NPCs near each other talk now and then.
