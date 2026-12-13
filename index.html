@@ -233,7 +233,8 @@ function advanceTime(minutes) {
     if (grass.length < 130) {
       const x = Math.random();
       const y = Math.random();
-      if (Math.abs(y - river.y) >= 0.035) {
+      if (Math.abs(y - river.y) >= 0.035 &&
+          !insideField(x, y, window.innerWidth, window.innerHeight)) {
         grass.push({ x, y, scale: 0.7 + Math.random() * 0.7, lean: Math.random() * 2 - 1 });
       }
     }
@@ -246,7 +247,8 @@ function advanceTime(minutes) {
     if (mushrooms.length < 18) {
       const x = 0.05 + Math.random() * 0.9;
       const y = 0.05 + Math.random() * 0.9;
-      if (Math.abs(y - river.y) >= 0.05) {
+      if (Math.abs(y - river.y) >= 0.05 &&
+          !insideField(x, y, window.innerWidth, window.innerHeight)) {
         mushrooms.push({ x, y, scale: 0.8 + Math.random() * 0.5 });
       }
     }
@@ -574,7 +576,7 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.knowledge.craftBread && npc.inventory.wheat >= 2) {
         npc.state = "crafting";   // craft on the fly, no station
         npc.drinkTimer = 2;
-      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell()) {
+      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell(w, h)) {
         npc.state = "toPlant";
         npc.targetCell = null;
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < SEED_TARGET && grass.length > 0) {
@@ -625,7 +627,7 @@ function updateNpc(npc, dt, w, h) {
       npc.state = npc.hunger <= NEED_THRESHOLD ? "toFood" : "returning";
     }
   } else if (npc.state === "toPlant") {
-    if (!npc.targetCell) npc.targetCell = emptyCell();
+    if (!npc.targetCell) npc.targetCell = emptyCell(w, h);
     if (!npc.targetCell || npc.inventory.grassSeed <= 0) {
       npc.state = "returning";
     } else {
@@ -640,12 +642,20 @@ function updateNpc(npc, dt, w, h) {
     if (npc.drinkTimer <= 0) {
       // Place one grass seed in this square.
       if (npc.inventory.grassSeed > 0 && npc.targetCell &&
-          !crops.some(c => c.col === npc.targetCell.col && c.row === npc.targetCell.row)) {
+          !crops.some(c => c.col === npc.targetCell.col && c.row === npc.targetCell.row) &&
+          !cellBlocked(npc.targetCell.col, npc.targetCell.row, w, h)) {
         npc.inventory.grassSeed -= 1;
         crops.push({ col: npc.targetCell.col, row: npc.targetCell.row, plantedAt: gameMinutes });
+        // Grass under the brown patch just disappears.
+        const pos = cellPos(npc.targetCell.col, npc.targetCell.row, w, h);
+        for (let i = grass.length - 1; i >= 0; i--) {
+          if (Math.hypot((grass[i].x - pos.x) * w, (grass[i].y - pos.y) * h) < FIELD.cell * 0.75) {
+            grass.splice(i, 1);
+          }
+        }
       }
       npc.targetCell = null;
-      npc.state = (npc.inventory.grassSeed > 0 && emptyCell()) ? "toPlant" : "returning";
+      npc.state = (npc.inventory.grassSeed > 0 && emptyCell(w, h)) ? "toPlant" : "returning";
     }
   } else if (npc.state === "toHarvest") {
     if (!npc.targetCrop || !crops.includes(npc.targetCrop)) {
@@ -693,7 +703,7 @@ function updateNpc(npc, dt, w, h) {
       // Collect multiple seeds first, then plant them all in one
       // trip. Gather until he can fill the field (or the stockpile
       // is full), chaining tuft to tuft without going home.
-      const empty = emptyCellCount();
+      const empty = emptyCellCount(w, h);
       const want = empty > 0 ? Math.min(SEED_TARGET, empty) : SEED_TARGET;
       if (npc.inventory.grassSeed < want && grass.length > 0) {
         npc.state = "toSeed";
@@ -787,9 +797,11 @@ function npcNeedLabel(npc) {
 }
 
 // Farming. Grass seed is planted in single squares, in a 4x4 clump
-// field beside home for convenient harvesting. A square is a brown
+// field near home for convenient harvesting. A square is a brown
 // patch with a green sprout; after 2 days it is yellow wheat,
 // ready to harvest. Harvesting gives wheat and the square is gone.
+// He thinks about where he plants: no brown patch on a rock, tree
+// or mushroom, and grass under a patch is cleared away.
 const FIELD = { cols: 4, rows: 4, cell: 24, pitch: 26, centerX: 0.26, centerY: 0.58 };
 const GROW_DAYS = 2;
 const crops = [];   // { col, row, plantedAt }
@@ -800,21 +812,96 @@ function cellPos(col, row, w, h) {
   return { x: fx / w, y: fy / h };
 }
 
+// A square can't be planted on another object.
+function cellBlocked(col, row, w, h) {
+  const pos = cellPos(col, row, w, h);
+  const cx = pos.x * w, cy = pos.y * h;
+  const half = FIELD.cell / 2;
+  for (const t of trees) {
+    if (Math.hypot(t.x * w - cx, t.y * h - cy) < half + 22 * t.scale) return true;
+  }
+  for (const r of rocks) {
+    if (Math.hypot(r.x * w - cx, r.y * h - cy) < half + 14 * r.scale) return true;
+  }
+  for (const m of mushrooms) {
+    if (Math.hypot(m.x * w - cx, m.y * h - cy) < half + 8 * m.scale) return true;
+  }
+  return false;
+}
+
+function fieldBlockedCount(w, h) {
+  let n = 0;
+  for (let row = 0; row < FIELD.rows; row++)
+    for (let col = 0; col < FIELD.cols; col++)
+      if (cellBlocked(col, row, w, h)) n++;
+  return n;
+}
+
+// Pick a field spot near home with nothing in the way: on screen,
+// off the river, no trees/rocks/mushrooms on any square.
+function placeField() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const home = npcs[0];
+  const halfW = (FIELD.cols * FIELD.pitch) / 2;
+  const halfH = (FIELD.rows * FIELD.pitch) / 2;
+  const candidates = [
+    [-0.24, 0.08], [0.24, 0.08], [-0.24, -0.20], [0.24, -0.20],
+    [0, -0.28], [-0.30, -0.06], [0.30, -0.06], [0, 0.10],
+    [-0.24, -0.34], [0.24, -0.34],
+  ];
+  let best = null, bestBlocked = Infinity;
+  for (const [dx, dy] of candidates) {
+    const cx = home.homeX + dx, cy = home.homeY + dy;
+    if (cx * w - halfW < 4 || cx * w + halfW > w - 4) continue;
+    if (cy * h - halfH < 110 || cy * h + halfH > h - 4) continue;
+    if (cy * h + halfH > riverYAt(cx * w, h) - river.width / 2 - 6) continue;
+    FIELD.centerX = cx;
+    FIELD.centerY = cy;
+    const blocked = fieldBlockedCount(w, h);
+    if (blocked < bestBlocked) {
+      bestBlocked = blocked;
+      best = { cx, cy };
+      if (blocked === 0) break;
+    }
+  }
+  if (best) {
+    FIELD.centerX = best.cx;
+    FIELD.centerY = best.cy;
+  }
+}
+
+function insideField(x, y, w, h) {
+  const halfW = (FIELD.cols * FIELD.pitch) / 2 + 6;
+  const halfH = (FIELD.rows * FIELD.pitch) / 2 + 6;
+  return Math.abs(x * w - FIELD.centerX * w) < halfW &&
+         Math.abs(y * h - FIELD.centerY * h) < halfH;
+}
+
 function cropAgeDays(crop) {
   return (gameMinutes - crop.plantedAt) / (24 * 60);
 }
 
-function emptyCell() {
+function emptyCell(w, h) {
   for (let row = 0; row < FIELD.rows; row++) {
     for (let col = 0; col < FIELD.cols; col++) {
-      if (!crops.some(c => c.col === col && c.row === row)) return { col, row };
+      if (crops.some(c => c.col === col && c.row === row)) continue;
+      if (cellBlocked(col, row, w, h)) continue;   // can't plant on an object
+      return { col, row };
     }
   }
   return null;
 }
 
-function emptyCellCount() {
-  return FIELD.cols * FIELD.rows - crops.length;
+function emptyCellCount(w, h) {
+  let n = 0;
+  for (let row = 0; row < FIELD.rows; row++) {
+    for (let col = 0; col < FIELD.cols; col++) {
+      if (crops.some(c => c.col === col && c.row === row)) continue;
+      if (cellBlocked(col, row, w, h)) continue;
+      n++;
+    }
+  }
+  return n;
 }
 
 function drawCrops(w, h) {
@@ -933,11 +1020,12 @@ function tick(now) {
 
 window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", resize);
+placeField();
 resize();
 requestAnimationFrame(tick);
 
 // Debug hook for probes.
-window.__world = { npcs, grass, river, crops, mushrooms };
+window.__world = { npcs, grass, river, crops, mushrooms, FIELD, cellBlocked };
 </script>
 </body>
 </html>
