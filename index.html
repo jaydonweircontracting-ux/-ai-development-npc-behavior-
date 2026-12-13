@@ -692,7 +692,18 @@ function advanceTime(minutes) {
       // They actually talk: lines shaped by compatibility and
       // their relationship, so friendships and feuds form.
       const relAB = a.relationships[b.id] ? a.relationships[b.id].value : 5;
-      const lines = compatibility >= 7
+      // Talking to a baby is baby talk, and the baby gibberishes back.
+      const babyTalk = npcAge(a) < 4 || npcAge(b) < 4;
+      const adult = npcAge(a) < 4 ? b : a;
+      const baby = npcAge(a) < 4 ? a : b;
+      const lines = babyTalk
+        ? [[`Hey little one`, "Goo goo!"],
+           [`Who's a good baby? You are!`, "Gaga!"],
+           [`${baby.name}, look at you growing`, "Ba ba ba!"],
+           [`Shh, it's okay, I'm here`, "Ma ma..."],
+           [`Peekaboo!`, "😄 Goo!"],
+           [`Are you hungry, little one?`, "Da da!"]]
+        : compatibility >= 7
         ? [[`Good to see you, ${b.name}`, "Always a pleasure"],
            ["We should work together", "Agreed, let's plan"],
            ["You're a good friend", "Same to you"]]
@@ -704,8 +715,13 @@ function advanceTime(minutes) {
            ["How's survival going?", "One day at a time"],
            ["Seen anything new?", "Still discovering"]];
       const pair = lines[Math.floor(Math.random() * lines.length)];
-      think(a, pair[0], true);
-      setTimeout(() => think(b, pair[1], true), 1200);
+      if (babyTalk) {
+        think(adult, pair[0], true);
+        setTimeout(() => think(baby, pair[1], true), 1200);
+      } else {
+        think(a, pair[0], true);
+        setTimeout(() => think(b, pair[1], true), 1200);
+      }
       // Conversation shares knowledge: each may teach the other
       // a discovery they don't have yet.
       for (const [teacher, learner] of [[a, b], [b, a]]) {
