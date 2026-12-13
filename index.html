@@ -942,7 +942,7 @@ function normalNeed(npc) {
   const options = [];
   if (npc.water <= threshold) options.push(["water", npc.water]);
   if (npc.hunger <= threshold) options.push(["food", npc.hunger]);
-  if (npc.warmth <= NEED_THRESHOLD + (npc.hadFlu ? 1 : 0)) options.push(["warmth", npc.warmth]);
+  if (npc.warmth <= 6 + (npc.hadFlu ? 1 : 0)) options.push(["warmth", npc.warmth]);   // cold: go warm up by the fire
   if (!options.length) return null;
   options.sort((a, b) => a[1] - b[1]);
   return options[0][0];
@@ -1254,6 +1254,13 @@ function updateNpc(npc, dt, w, h) {
         y: Math.max(0.05, Math.min(0.6, npc.y + (npc.y - p.y) * 3)),
       };
       npc.drinkTimer = 0;
+    } else if (npc.energy <= 2.5 && !isBedtime() &&
+               npc.hunger > 4 && npc.water > 4 && npc.warmth > 4) {
+      // Tired mid-day: take a break and rest to regain energy
+      // slowly. It costs time and efficiency, but pushing on
+      // exhausted is worse.
+      npc.state = "takingBreak";
+      npc.drinkTimer = 0;
     } else if ((isBedtime() || (npc.energy <= 1 && ((gameMinutes % 1440) / 60) >= 20)) &&
                npc.intelligence >= 500 && npc.bathroom >= 5 && !npc.didBedtimeBathroom) {
       // Smart pre-sleep routine: bathroom before bed so he
@@ -1360,7 +1367,12 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer = 3 + Math.random() * 6;
   }
 
-  if (npc.state === "toCleanPoop") {
+  if (npc.state === "takingBreak") {
+    // Resting where he is (or by the fire if there is one):
+    // energy comes back slowly, about 1 per game hour.
+    npc.energy = Math.min(npc.energyCap, npc.energy + dt / 60);
+    if (npc.energy >= 5) npc.state = "idle";
+  } else if (npc.state === "toCleanPoop") {
     if (!npc.targetPoop || !poops.includes(npc.targetPoop)) {
       npc.targetPoop = poops.find(p => poopNearLiving(npc, p.x, p.y, h) &&
                                        sameSideOfRiver(npc, p.x, p.y, w, h)) || null;
@@ -1931,6 +1943,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "toBed") return "Bedtime";
   if (npc.state === "sleeping") return "Sleeping";
   if (npc.state === "toRest" || npc.state === "resting") return "Resting";
+  if (npc.state === "takingBreak") return "Taking a break";
   if (npc.state === "toTree") return "Curious";
   if (npc.state === "chopping") return "Chopping";
   if (npc.state === "craftingWood") return npc.craftItem === "sticks" ? "Crafting sticks" : "Crafting planks";
