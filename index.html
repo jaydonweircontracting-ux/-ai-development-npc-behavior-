@@ -979,7 +979,7 @@ function memoriesButtonRect(w, h) {
 }
 
 let touchStart = null, pinchStart = null;
-canvas.addEventListener("touchstart", e => {
+canvas.addEventListener("touchstart", e => { camFree = true;
   if (e.touches.length === 1) touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, camX, camY };
   if (e.touches.length === 2) pinchStart = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), zoom: camZoom };
 }, { passive: true });
@@ -3279,9 +3279,9 @@ function draw() {
     camTY = focus.y * h - h / (2 * camTZoom);
   }
   // Smooth camera: ease toward target, no flashing/jumping.
-  camX += (camTX - camX) * 0.12;
-  camY += (camTY - camY) * 0.12;
-  camZoom += (camTZoom - camZoom) * 0.12;
+  camX += (camTX - camX) * 0.35;
+  camY += (camTY - camY) * 0.35;
+  camZoom += (camTZoom - camZoom) * 0.35;
   camX = Math.max(-w, Math.min(10 * w, camX));
   camY = Math.max(-h, Math.min(10 * h, camY));
   ctx.fillStyle = { Winter: "#dfe9ee", Spring: "#2e9e44", Summer: "#35b04d", Fall: "#7a9e3a" }[season()];
