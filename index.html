@@ -172,12 +172,18 @@ function drawFastForward(w) {
 }
 
 // Advance world time and drain needs. Food drains 1 per 3 game
-// hours, water 1 per 2 game hours. Neither goes below 0.
+// hours, water 1 per 2 game hours. Neither goes below 0. While
+// food or water sits at 0, HP drains 1 per game hour, down to 1.
 function advanceTime(minutes) {
   gameMinutes += minutes;
   for (const npc of npcs) {
+    const untilEmpty = Math.min(npc.hunger * 180, npc.water * 120);
+    const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / 180);
     npc.water = Math.max(0, npc.water - minutes / 120);
+    if (starvingMinutes > 0) {
+      npc.health = Math.max(1, npc.health - starvingMinutes / 60);
+    }
   }
 }
 
