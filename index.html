@@ -1556,6 +1556,32 @@ function updateNpc(npc, dt, w, h) {
     }
     return;
   }
+  // Stuck detection: if a task makes no progress for too long,
+  // get frustrated, give up, and remember it. No loops.
+  if (npc.state === npc.lastState) {
+    npc.stateTimer = (npc.stateTimer || 0) + dt;
+    const moving = Math.hypot(npc.x - (npc.lastX ?? npc.x),
+                              npc.y - (npc.lastY ?? npc.y)) > 0.002;
+    if (moving) npc.stateTimer = 0;
+    if (npc.stateTimer > 25 && !["sleeping","resting","collapsed","infant",
+        "wandering","takingBreak","idle","caring","fetchingFood",
+        "fetchingWater"].includes(npc.state)) {
+      think(npc, "😠 I can't do this! Stuck!");
+      npc.feeling = Math.max(1, npc.feeling - 1);
+      npc.fear = Math.min(10, npc.fear + 0.5);
+      npc.energy = Math.max(0, npc.energy - 0.5);
+      npc.upsetTimer = 5;
+      remember(npc, `Got stuck trying: ${npc.state}. Gave up frustrated`);
+      npc.state = "returning";
+      npc.target = null;
+      npc.stateTimer = 0;
+    }
+  } else {
+    npc.lastState = npc.state;
+    npc.stateTimer = 0;
+  }
+  npc.lastX = npc.x;
+  npc.lastY = npc.y;
   refreshKnowledge(npc);
   // Thought bubble when he changes tasks or a need bites.
   if (npc.state !== npc.lastThoughtState) {
@@ -1801,7 +1827,7 @@ function updateNpc(npc, dt, w, h) {
     }
   } else if (npc.state === "toFetchWater") {
     // Walk to the river, cup water in hands, carry it back.
-    const bankY = riverYAt(npc.x * w, h) / h - 0.035;
+    const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - 6) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
       npc.state = "fetchingWater";
       npc.drinkTimer = 2;
