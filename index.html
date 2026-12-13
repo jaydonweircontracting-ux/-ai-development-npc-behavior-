@@ -999,7 +999,7 @@ canvas.addEventListener("pointerdown", (e) => {
   const fb = followRect();
   if (showBars && e.clientX >= fb.x && e.clientX <= fb.x + fb.w &&
       e.clientY >= fb.y && e.clientY <= fb.y + fb.h) {
-    followNpc = selectedNpc; return;
+    followNpc = followNpc === selectedNpc ? null : selectedNpc; return;
   }
   const cb = closeBarsRect();
   if (showBars && e.clientX >= cb.x && e.clientX <= cb.x + cb.w &&
@@ -3447,7 +3447,7 @@ function drawFollowButton() {
   ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 8); ctx.fill();
   ctx.fillStyle = "#222"; ctx.font = "bold 15px system-ui, sans-serif";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText("◎ Follow", b.x + b.w / 2, b.y + b.h / 2 + 1);
+  ctx.fillText(followNpc === selectedNpc ? "✕ Unfollow" : "◎ Follow", b.x + b.w / 2, b.y + b.h / 2 + 1);
 }
 function drawCloseBarsButton() {
   const b = closeBarsRect();
