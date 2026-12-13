@@ -3279,6 +3279,8 @@ function draw() {
   }
   camX = Math.max(-w, Math.min(10 * w, camX));
   camY = Math.max(-h, Math.min(10 * h, camY));
+  ctx.fillStyle = { Winter: "#dfe9ee", Spring: "#2e9e44", Summer: "#35b04d", Fall: "#7a9e3a" }[season()];
+  ctx.fillRect(0, 0, w, h);
   ctx.save();
   ctx.scale(camZoom, camZoom);
   ctx.translate(-camX, -camY);
