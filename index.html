@@ -730,6 +730,24 @@ function advanceTime(minutes) {
       npc.fear = Math.max(1, npc.fear - (npc.lastHealth - npc.health) * 0.5);
     }
     npc.lastHealth = npc.health;
+    // Safety 1-10: baby safe when parents near, fed, not thirsty.
+    if (npcAge(npc) < 4) {
+      const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
+      const nearest = parents.length ? Math.min(...parents.map(p => Math.hypot(p.x - npc.x, p.y - npc.y))) : 9;
+      let target = 10 - Math.min(7, nearest * 14);
+      if (npc.hunger <= 4) target -= 2;
+      if (npc.water <= 4) target -= 2;
+      if (npc.bathroom >= 7) target -= 1;
+      npc.safety = Math.max(1, Math.min(10, (npc.safety ?? 10) +
+        (Math.max(1, target) - (npc.safety ?? 10)) * minutes / 30));
+      if (npc.safety <= 3) {
+        npc.crying = true;
+        npc.fear = Math.min(10, npc.fear + minutes / 20);
+        if (Math.random() < minutes / 60) think(npc, "😭 Waaah! Scared!");
+      }
+    } else {
+      npc.safety = 10;
+    }
     // Standing still while tired regains energy mid-day, without
     // going to bed: idle, pausing while wandering, or resting.
     if (npc.state === "idle" || npc.state === "resting" ||
@@ -1192,6 +1210,7 @@ function drawBars() {
   drawBar(292, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
   drawBar(320, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
   drawBar(348, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
+  drawBar(376, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
