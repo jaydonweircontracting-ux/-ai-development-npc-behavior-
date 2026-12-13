@@ -452,7 +452,7 @@ function advanceTime(minutes) {
     } else if (npc.state === "resting") {
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 120);
     } else {
-      npc.energy -= minutes / 100;   // about 0.6 per game hour
+      npc.energy -= minutes / 300;   // passive drain; work costs the rest
     }
     if (npc.starveTimer >= 24 * 60) {
       npc.health = 0;
@@ -869,6 +869,7 @@ function fireTask(npc, w, h) {
 }
 
 function mineStoneTask(npc, w, h) {
+  if (npc.energy < 1 && npc.warmth > 3) return false;   // too tired for heavy work
   if (!rocks.some(r => sameSideOfRiver(npc, r.x, r.y, w, h))) return false;
   npc.state = "toRock";
   npc.targetRock = null;
@@ -894,6 +895,7 @@ function sticksTask(npc, w, h) {
 // survival: chop logs, then build the hut.
 function houseTask(npc, w, h) {
   if (hut || !npc.knowledge.buildHut) return false;
+  if (npc.energy < 1) return false;   // too tired to chop/build
   if (npc.inventory.logs >= HUT_LOG_COST) {
     npc.state = "toBuild";
     npc.buildSite = null;
@@ -1044,6 +1046,14 @@ function updateNpc(npc, dt, w, h) {
                  grass.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
         npc.state = "toSeed";
         npc.targetTuft = null;
+      } else if (npc.energy < 0.5 && !(darkness() > 0.4 && !campfire)) {
+        // Exhausted: no more gathering/building today, relax
+        // until bedtime. Food basics above still happen.
+        if (npc.state === "idle") {
+          npc.state = "wandering";
+          npc.wanderTarget = null;
+          npc.drinkTimer = 0;
+        }
       } else if (npc.knowledge.forageMushrooms && npc.knowledge.storeFood &&
                  npc.inventory.mushroom < Math.min(3, mushroomTarget(npc)) &&
                  mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
@@ -1198,6 +1208,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         crops.splice(i, 1);
         npc.inventory.wheat += 1;
+        npc.energy -= 0.05;   // harvesting
       }
       npc.targetCrop = null;
       npc.state = crops.some(c => cropAgeDays(c) >= GROW_DAYS) ? "toHarvest" : "returning";
@@ -1220,6 +1231,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
       npc.inventory.grassSeed += 1;
+      npc.energy -= 0.05;   // gathering seeds
       // Collect multiple seeds first, then plant them all in one
       // trip. Gather until he can fill the field (or the stockpile
       // is full), chaining tuft to tuft without going home.
@@ -1290,6 +1302,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         mushrooms.splice(i, 1);
         npc.inventory.mushroom += 1;   // stored for later
+        npc.energy -= 0.05;   // foraging
       }
       npc.targetMushroom = null;
       // Batch the basic store in one trip; beyond that, back to
@@ -1322,6 +1335,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         rocks.splice(i, 1);
         npc.inventory.stone += 2;
+        npc.energy -= 0.5;   // mining stone
         if (Math.random() < 0.08 + npc.intelligence * 0.03) npc.inventory.flint += 1;
       }
       npc.targetRock = null;
@@ -1352,6 +1366,7 @@ function updateNpc(npc, dt, w, h) {
         npc.inventory.stone -= 3;
         npc.inventory.sticks -= 2;
         campfire = npc.buildSite;
+        npc.energy -= 0.5;   // building the campfire
       }
       npc.buildSite = null;
       npc.state = "returning";
@@ -1391,6 +1406,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         trees.splice(i, 1);
         npc.inventory.logs += 4;
+        npc.energy -= 1;   // chopping a tree costs 1 energy
       }
       npc.targetTree = null;
       npc.state = "returning";
@@ -1420,6 +1436,7 @@ function updateNpc(npc, dt, w, h) {
       if (npc.inventory.logs >= HUT_LOG_COST && npc.buildSite) {
         npc.inventory.logs -= HUT_LOG_COST;
         hut = npc.buildSite;
+        npc.energy -= 1;   // building the hut
       }
       npc.buildSite = null;
       npc.state = "returning";
