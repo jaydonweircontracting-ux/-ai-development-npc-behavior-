@@ -35,7 +35,7 @@ const WORLD = {
 };
 
 const npcs = [
-  { x: 0.5, y: 0.5, homeX: 0.5, homeY: 0.5, radius: 12, color: "#1e5eff",
+  { id: 1, x: 0.5, y: 0.5, homeX: 0.5, homeY: 0.5, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
@@ -72,6 +72,10 @@ const npcs = [
     memories: [],        // { day, text } internal memories
     discoveries: [],     // keys of things discovered
     learnedMushrooms: false,
+    name: ["Ash", "Bryn", "Cato", "Dove", "Elin", "Fenn", "Gaia", "Hollis",
+           "Ivy", "Jasper", "Kira", "Lark", "Moss", "Nia", "Orin", "Perrin",
+           "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
+    relationships: {},   // id -> { name, value 1-10, family, metDay }
     wellFedUntil: 0 },
 ];
 
@@ -577,6 +581,20 @@ function advanceTime(minutes) {
       if (a.dead || b.dead || a.talkCooldown > 0 || b.talkCooldown > 0) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
       const compatibility = 10 - Math.abs(a.personality - b.personality);
+      // First talk adds them to each other's friend list with a
+      // relationship bar 1-10 that moves with every talk.
+      for (const [me, other] of [[a, b], [b, a]]) {
+        if (!me.relationships[other.id]) {
+          me.relationships[other.id] = {
+            name: other.name, value: 5, family: false,
+            metDay: Math.floor(gameMinutes / 1440) + 1,
+          };
+          remember(me, `Met ${other.name}`);
+        }
+        const rel = me.relationships[other.id];
+        if (compatibility >= 7) rel.value = Math.min(10, rel.value + 0.5);
+        else if (compatibility <= 3) rel.value = Math.max(1, rel.value - 1);
+      }
       if (compatibility >= 7) {
         a.feeling = Math.min(10, a.feeling + 0.5);
         b.feeling = Math.min(10, b.feeling + 0.5);
@@ -2411,7 +2429,7 @@ function drawMemoriesPanel(w, h) {
   let ly = y + 14;
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 17px system-ui, sans-serif";
-  ctx.fillText(`Discoveries & Memories`, x + 16, ly); ly += 26;
+  ctx.fillText(`${npc.name} — Discoveries & Memories`, x + 16, ly); ly += 26;
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillStyle = "#f2c531";
   ctx.fillText(`Intelligence ${Math.round(npc.intelligence)}/1000`, x + 16, ly); ly += 20;
@@ -2432,6 +2450,28 @@ function drawMemoriesPanel(w, h) {
     ctx.fillStyle = got ? "#9be15d" : "#888888";
     ctx.fillText(`${got ? "✓" : "·"} ${label}`, x + 16, ly);
     ly += 17;
+  }
+  ly += 8;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.fillText("Friends & Family", x + 16, ly); ly += 22;
+  ctx.font = "13px system-ui, sans-serif";
+  const rels = Object.values(npc.relationships);
+  if (!rels.length) {
+    ctx.fillStyle = "#aaaaaa";
+    ctx.fillText("Hasn't met anyone yet.", x + 16, ly); ly += 18;
+  }
+  for (const r of rels) {
+    ctx.fillStyle = "#cccccc";
+    ctx.fillText(`${r.name}${r.family ? " (family)" : ""}`, x + 16, ly);
+    // Relationship bar 1-10
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillRect(x + 130, ly + 1, 110, 10);
+    ctx.fillStyle = r.value >= 7 ? "#35d435" : r.value >= 4 ? "#f2c531" : "#d64545";
+    ctx.fillRect(x + 130, ly + 1, 110 * r.value / 10, 10);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(`${Math.round(r.value)}/10`, x + 248, ly);
+    ly += 18;
   }
   ly += 8;
   ctx.fillStyle = "#ffffff";
