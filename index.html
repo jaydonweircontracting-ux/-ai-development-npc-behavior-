@@ -855,6 +855,7 @@ function advanceTime(minutes) {
     if (npc.inventory.bread + npc.inventory.mushroom > 0) continue;
     if (Math.random() > 0.002) continue;
     const victim = npcs.find(o => o !== npc && !o.dead &&
+      npc.childId !== o.id &&   // never their own baby
       Math.hypot(o.x - npc.x, o.y - npc.y) < 0.12);
     if (!victim) continue;
     victim.health = Math.max(0, victim.health - 3);
