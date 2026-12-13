@@ -3052,6 +3052,11 @@ const NEED_THOUGHTS = {
 };
 
 function think(npc, text, conversation = false) {
+  // Real-time interval: bubbles never flash/stack, even in
+  // fast-forward. Minimum 2.5 real seconds between thoughts.
+  const now = performance.now();
+  if (npc.thoughtRealUntil && now < npc.thoughtRealUntil && !conversation) return;
+  npc.thoughtRealUntil = now + 2500;
   // Babies don't think in fluent English: everything becomes
   // gibberish (except crying).
   if (npcAge(npc) < 4 && !text.includes("Waaah")) {
@@ -3209,7 +3214,7 @@ function draw() {
       ctx.shadowBlur = 0;
     }
     // Thought bubble above the label: his internal dialogue.
-    if (npc.thought && gameMinutes < npc.thoughtUntil && !npc.dead) {
+    if (npc.thought && performance.now() < (npc.thoughtRealUntil || 0) && !npc.dead) {
       ctx.font = "13px system-ui, sans-serif";
       const tw = ctx.measureText(npc.thought).width + 18;
       const bx = Math.max(6, Math.min(w - tw - 6, x - tw / 2));
