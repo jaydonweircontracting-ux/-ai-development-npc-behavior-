@@ -34,8 +34,10 @@ const WORLD = {
   color: "#2e9e44",
 };
 
-const npcs = [
-  { id: 1, x: 0.5, y: 0.5, homeX: 0.5, homeY: 0.5, radius: 12, color: "#1e5eff",
+// Every NPC gets the full system: all bars, brain, memories,
+// discoveries, relationships. Age and colour set at spawn.
+function makeNpc(id, x, y, ageYears) {
+  return { id, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
@@ -53,7 +55,6 @@ const npcs = [
     ambition: Math.random(),      // bigger stockpiles, works longer
     fear: 1 + Math.floor(Math.random() * 10),   // fear 1-10, random
     vitality: 20 + Math.floor(Math.random() * 61),   // vitality 1-100, the brain
-    ageDays: 0,   // starts at 1 year old, an infant
     // Internal personality 1-10: 1 = grumpy loner, 10 = cheerful
     // and social. Drives dialogue style later and how easily
     // others upset them. Feeling is their current mood, 1-10.
@@ -79,11 +80,22 @@ const npcs = [
            "Ivy", "Jasper", "Kira", "Lark", "Moss", "Nia", "Orin", "Perrin",
            "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
     relationships: {},   // id -> { name, value 1-10, family, metDay }
-    wellFedUntil: 0 },
+    ageDays: Math.max(0, (ageYears - 1) * 12),
+    wellFedUntil: 0 };
+}
+
+const npcs = [
+  makeNpc(1, 0.44, 0.5, 25),   // adult, regular blue
+  makeNpc(2, 0.56, 0.5, 1),    // infant, light blue, needs care
 ];
 
 // Starting mood follows personality; dialogue style is stored for
 // when dialogue is added.
+if (npcs[0].name === npcs[1].name) npcs[1].name = npcs[1].name === "Ash" ? "Bryn" : "Ash";
+// Adult and infant are family from the start.
+npcs[0].relationships[npcs[1].id] = { name: npcs[1].name, value: 9, family: true, metDay: 1 };
+npcs[1].relationships[npcs[0].id] = { name: npcs[0].name, value: 10, family: true, metDay: 1 };
+let selectedNpc = npcs[0];
 for (const npc of npcs) {
   npc.feeling = Math.max(1, Math.min(10, 3 + npc.personality * 0.5));
   npc.dialogueStyle = npc.personality <= 3 ? "grumpy"
@@ -673,8 +685,8 @@ function advanceTime(minutes) {
            ["How's survival going?", "One day at a time"],
            ["Seen anything new?", "Still discovering"]];
       const pair = lines[Math.floor(Math.random() * lines.length)];
-      think(a, pair[0]);
-      setTimeout(() => think(b, pair[1]), 1200);
+      think(a, pair[0], true);
+      setTimeout(() => think(b, pair[1], true), 1200);
       if (relAB >= 8) remember(a, `${b.name} is a close friend`);
       if (relAB <= 2) remember(a, `I can't stand ${b.name}`);
       a.talkCooldown = 30;
@@ -697,12 +709,15 @@ canvas.addEventListener("pointerdown", (e) => {
     showBars = false;
     return;
   }
-  // Tapping the blue dot toggles his bars.
-  const npc = npcs[0];
-  if (npc && Math.hypot(e.clientX - npc.x * window.innerWidth,
-                        e.clientY - npc.y * window.innerHeight) < 36) {
-    showBars = !showBars;
-    return;
+  // Tapping a blue dot selects that NPC and shows their bars;
+  // tapping the selected one again hides them.
+  for (const npc of npcs) {
+    if (Math.hypot(e.clientX - npc.x * window.innerWidth,
+                   e.clientY - npc.y * window.innerHeight) < 36) {
+      if (selectedNpc === npc && showBars) showBars = false;
+      else { selectedNpc = npc; showBars = true; }
+      return;
+    }
   }
   const mb = memoriesButtonRect(window.innerWidth, window.innerHeight);
   if (e.clientX >= mb.x && e.clientX <= mb.x + mb.w &&
@@ -841,7 +856,7 @@ function drawBar(y, value, max, color, label) {
 }
 
 function drawBars() {
-  const npc = npcs[0];
+  const npc = selectedNpc;
   drawBar(12, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
   drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
   drawBar(68, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
@@ -1258,6 +1273,17 @@ function isBedtime() {
 
 function updateNpc(npc, dt, w, h) {
   if (npc.dead) return;
+  // Infants can't get food or water or really move: they stay
+  // near home, cry when they need something, and wait for care.
+  if (npcAge(npc) < 2) {
+    npc.state = "infant";
+    if ((npc.hunger <= 5 || npc.water <= 5 || npc.bathroom >= 7) &&
+        gameMinutes >= (npc.cryUntil || 0)) {
+      think(npc, npc.hunger <= 5 ? "Hungry! 😭" : npc.water <= 5 ? "Thirsty! 😭" : "Wet! 😭");
+      npc.cryUntil = gameMinutes + 5;
+    }
+    return;
+  }
   refreshKnowledge(npc);
   // Thought bubble when he changes tasks or a need bites.
   if (npc.state !== npc.lastThoughtState) {
@@ -1298,6 +1324,13 @@ function updateNpc(npc, dt, w, h) {
     // dying in his sleep if he went to bed low. He eats/drinks,
     // then the bedtime decision sends him back to bed.
     startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
+  }
+  else if (!critical && npc.state !== "toCare" && npc.state !== "caring" &&
+           npcs.some(o => o !== npc && npcAge(o) < 2 &&
+                          (o.hunger <= 5 || o.water <= 5 || o.bathroom >= 7))) {
+    // Take care of the infant: feed, water, clean.
+    npc.state = "toCare";
+    think(npc, "The baby needs me");
   }
   else if (!critical && npc.handsDirty && npc.state !== "toWash" && npc.state !== "washing") {
     // Dirty hands after removing poop: go wash at the river
@@ -1466,7 +1499,43 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer = 3 + Math.random() * 6;
   }
 
-  if (npc.state === "takingBreak") {
+  if (npc.state === "toCare") {
+    const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
+    if (!baby) {
+      npc.state = "returning";
+    } else if (moveToward(npc, baby.x, baby.y, dt, w, h)) {
+      npc.state = "caring";
+      npc.drinkTimer = 3;
+    }
+  } else if (npc.state === "caring") {
+    npc.drinkTimer -= dt * workRate(npc);
+    if (npc.drinkTimer <= 0) {
+      const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
+      if (baby) {
+        if (baby.hunger <= 5) {
+          if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
+          else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
+          baby.hunger = Math.min(10, baby.hunger + 6);
+          baby.bathroom = Math.min(10, baby.bathroom + 1.5);
+          think(npc, `Fed ${baby.name}`, true);
+          think(baby, "Yum!", true);
+        }
+        if (baby.water <= 5) {
+          baby.water = Math.min(10, baby.water + 6);
+          baby.bathroom = Math.min(10, baby.bathroom + 1);
+          think(npc, `Gave ${baby.name} water`, true);
+        }
+        if (baby.bathroom >= 7) {
+          baby.bathroom = 0;
+          npc.handsDirty = true;
+          think(npc, `Changed ${baby.name}`, true);
+        }
+        baby.feeling = Math.min(10, baby.feeling + 1);
+        remember(npc, `Took care of ${baby.name}`);
+      }
+      npc.state = "returning";
+    }
+  } else if (npc.state === "takingBreak") {
     // Resting where he is: energy comes back slowly, about 1
     // per game hour. He gets bored and paces in one spot, which
     // burns some of that energy back off.
@@ -2077,6 +2146,8 @@ function npcNeedLabel(npc) {
   if (npc.state === "sleeping") return "Sleeping";
   if (npc.state === "toRest" || npc.state === "resting") return "Resting";
   if (npc.state === "takingBreak") return "Taking a break";
+  if (npc.state === "toCare" || npc.state === "caring") return "Caring for baby";
+  if (npc.state === "infant") return npc.hunger <= 5 ? "Hungry baby" : npc.water <= 5 ? "Thirsty baby" : "Baby";
   if (npc.state === "toInspect" || npc.state === "inspecting") return "Inspecting 🔍";
   if (npc.state === "toTree") return "Curious";
   if (npc.state === "chopping") return "Chopping";
@@ -2584,9 +2655,10 @@ const NEED_THOUGHTS = {
   heavy: ["Too heavy!", "Can't carry all this", "My back hurts"],
 };
 
-function think(npc, text) {
+function think(npc, text, conversation = false) {
   npc.thought = text;
   npc.thoughtUntil = gameMinutes + 3;
+  npc.thoughtConversation = conversation;
 }
 
 function thoughtFor(npc, state) {
@@ -2684,7 +2756,7 @@ function draw() {
       const tw = ctx.measureText(npc.thought).width + 18;
       const bx = Math.max(6, Math.min(w - tw - 6, x - tw / 2));
       const by = y - npc.radius - 52;
-      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillStyle = npc.thoughtConversation ? "rgba(255,235,120,0.95)" : "rgba(255,255,255,0.92)";
       ctx.beginPath();
       ctx.roundRect(bx, by, tw, 24, 10);
       ctx.fill();
@@ -2752,7 +2824,7 @@ function drawMemoriesButton(w, h) {
 // The NPC's internal discoveries and memories, each NPC's own,
 // ready to talk about when communication comes.
 function drawMemoriesPanel(w, h) {
-  const npc = npcs[0];
+  const npc = selectedNpc;
   const pw = Math.min(w - 24, 360), ph = Math.min(h - 90, 720);
   const x = (w - pw) / 2, y = 70;
   ctx.fillStyle = "rgba(10, 14, 10, 0.92)";
