@@ -152,9 +152,9 @@ const trees = [];
 {
   const rand = seededRandom(1337);
   let guard = 0;
-  while (trees.length < 16 && guard++ < 500) {
-    const x = 0.05 + rand() * 0.9;
-    const y = 0.05 + rand() * 0.9;
+  while (trees.length < 1600 && guard++ < 50000) {
+    const x = 0.05 + rand() * 9.9;
+    const y = 0.05 + rand() * 9.9;
     if (Math.abs(y - river.y) < 0.07) continue;              // not in the river
     if (Math.hypot(x - 0.5, y - 0.5) < 0.14) continue;       // not on the NPC
     if (trees.some(t => Math.hypot(t.x - x, t.y - y) < 0.11)) continue;
@@ -168,9 +168,9 @@ const rocks = [];
 {
   const rand = seededRandom(4242);
   let guard = 0;
-  while (rocks.length < 3 && guard++ < 500) {
-    const x = 0.08 + rand() * 0.84;
-    const y = 0.08 + rand() * 0.84;
+  while (rocks.length < 300 && guard++ < 50000) {
+    const x = 0.08 + rand() * 9.84;
+    const y = 0.08 + rand() * 9.84;
     if (Math.abs(y - river.y) < 0.07) continue;
     if (Math.hypot(x - 0.5, y - 0.5) < 0.14) continue;
     if (trees.some(t => Math.hypot(t.x - x, t.y - y) < 0.1)) continue;
@@ -185,9 +185,9 @@ const mushrooms = [];
 {
   const rand = seededRandom(2024);
   let guard = 0;
-  while (mushrooms.length < 14 && guard++ < 1000) {
-    const x = 0.05 + rand() * 0.9;
-    const y = 0.05 + rand() * 0.9;
+  while (mushrooms.length < 1400 && guard++ < 100000) {
+    const x = 0.05 + rand() * 9.9;
+    const y = 0.05 + rand() * 9.9;
     if (Math.abs(y - river.y) < 0.05) continue;
     mushrooms.push({ x, y, scale: 0.8 + rand() * 0.5 });
   }
@@ -217,9 +217,9 @@ const grass = [];
 {
   const rand = seededRandom(777);
   let guard = 0;
-  while (grass.length < 110 && guard++ < 2000) {
-    const x = rand();
-    const y = rand();
+  while (grass.length < 11000 && guard++ < 200000) {
+    const x = rand() * 10;
+    const y = rand() * 10;
     if (Math.abs(y - river.y) < 0.035) continue;   // not in the water
     grass.push({ x, y, scale: 0.7 + rand() * 0.7, lean: rand() * 2 - 1 });
   }
@@ -1053,7 +1053,7 @@ function resize() {
 
 function drawRiver(w, h) {
   ctx.beginPath();
-  for (let x = 0; x <= w * 10; x += 8) {
+  for (let x = -w; x <= w * 11; x += 8) {
     const y = riverYAt(x, h);
     if (x === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
