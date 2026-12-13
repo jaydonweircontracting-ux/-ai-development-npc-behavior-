@@ -454,6 +454,15 @@ function advanceTime(minutes) {
     npc.feeling = Math.max(1, Math.min(10, npc.feeling));
     if (npc.talkCooldown > 0) npc.talkCooldown -= minutes;
     if (npc.upsetTimer > 0) npc.upsetTimer -= minutes;
+    // Intelligence is lowered by being poisoned, hurt, or living
+    // with poop near the house, crops or water.
+    let intDrain = 0;
+    if (npc.poisoned > 0) intDrain += 6;
+    if (npc.health < 5) intDrain += 3;
+    if (poops.some(p => poopNearLiving(npc, p.x, p.y, window.innerHeight))) intDrain += 2;
+    if (intDrain > 0) {
+      npc.intelligence = Math.max(1, npc.intelligence - intDrain * minutes / 60);
+    }
     // Mushroom poisoning: slow HP loss down to near death (1 HP).
     // Surviving it teaches him a lot.
     if (npc.poisoned > 0) {
@@ -1142,6 +1151,11 @@ function updateNpc(npc, dt, w, h) {
     // then the bedtime decision sends him back to bed.
     startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
   }
+  else if (!critical && npc.handsDirty && npc.state !== "toWash" && npc.state !== "washing") {
+    // Dirty hands after removing poop: go wash at the river
+    // before doing anything else.
+    npc.state = "toWash";
+  }
   else if (!critical && npc.bathroom >= 7.5 &&
            npc.state !== "toBathroom" && npc.state !== "relieving" &&
            (npc.state !== "sleeping" || npc.bathroom >= 9.5)) {
@@ -1194,6 +1208,12 @@ function updateNpc(npc, dt, w, h) {
         npc.state = "wandering";
         npc.wanderTarget = null;
         npc.drinkTimer = 3 + Math.random() * 6 + npc.laziness * 6;
+      } else if (npc.knowledge.cleaning &&
+                 poops.some(p => poopNearLiving(npc, p.x, p.y, h) &&
+                                 sameSideOfRiver(npc, p.x, p.y, w, h))) {
+        // Remove poop near the house, crops or water.
+        npc.state = "toCleanPoop";
+        npc.targetPoop = null;
       } else if (npc.energy >= 1 && npc.knowledge.farmWheat && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
         npc.state = "toHarvest";
         npc.targetCrop = null;
@@ -1269,7 +1289,43 @@ function updateNpc(npc, dt, w, h) {
     npc.drinkTimer = 3 + Math.random() * 6;
   }
 
-  if (npc.state === "toBathroom") {
+  if (npc.state === "toCleanPoop") {
+    if (!npc.targetPoop || !poops.includes(npc.targetPoop)) {
+      npc.targetPoop = poops.find(p => poopNearLiving(npc, p.x, p.y, h) &&
+                                       sameSideOfRiver(npc, p.x, p.y, w, h)) || null;
+    }
+    if (!npc.targetPoop) {
+      npc.state = "returning";
+    } else if (moveToward(npc, npc.targetPoop.x, npc.targetPoop.y, dt, w, h)) {
+      npc.state = "cleaningPoop";
+      npc.drinkTimer = 2;
+    }
+  } else if (npc.state === "cleaningPoop") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      const i = poops.indexOf(npc.targetPoop);
+      if (i >= 0) poops.splice(i, 1);
+      npc.targetPoop = null;
+      npc.handsDirty = true;   // now he has to wash his hands
+      npc.energy -= 0.5;
+      discover(npc, "removedPoop", "Removed poop from near home", 15);
+      npc.state = "toWash";
+    }
+  } else if (npc.state === "toWash") {
+    const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - npc.radius + 4) / h;
+    if (moveToward(npc, npc.x, bankY, dt, w, h)) {
+      npc.state = "washing";
+      npc.drinkTimer = 2;
+    }
+  } else if (npc.state === "washing") {
+    npc.drinkTimer -= dt;
+    if (npc.drinkTimer <= 0) {
+      npc.handsDirty = false;
+      npc.bodyHealth = Math.min(10, npc.bodyHealth + 0.5);
+      discover(npc, "washHands", "Washed hands in the river", 15);
+      npc.state = "returning";
+    }
+  } else if (npc.state === "toBathroom") {
     if (!npc.bathroomSpot) {
       if (outhouse) {
         // Use the outhouse: away from the house, but nearby.
@@ -1470,6 +1526,7 @@ function updateNpc(npc, dt, w, h) {
         const roll = Math.random();
         if (roll < 0.02) {
           npc.poisoned = 6 * 60;   // slow HP loss toward 1
+          npc.intelligence = Math.max(1, npc.intelligence - 30);
           remember(npc, "A mushroom nearly killed me");
         } else if (roll < 0.10) {
           npc.flu = true;
@@ -1773,6 +1830,8 @@ function npcNeedLabel(npc) {
   if (npc.justLearned > 0) return "Learned! 💡";
   if (npc.flu) return "Flu 🤒";
   if (npc.justPooped > 0) return "💩";
+  if (npc.state === "toCleanPoop" || npc.state === "cleaningPoop") return "Cleaning poop";
+  if (npc.state === "toWash" || npc.state === "washing") return "Washing hands";
   if (npc.state === "toBathroom" || npc.state === "relieving") return "Bathroom!";
   if (npc.bathroom >= 7.5) return "Bathroom!";
   if (npc.energy <= 1 && npc.state !== "sleeping") return "Tired";
@@ -2092,14 +2151,25 @@ function nearPoop(npc) {
 // Pooping by the water or around the living area makes him sick,
 // and he learns from it: intelligence goes up and he starts
 // going to the far corners (and wants an outhouse).
-function poopLesson(npc, x, y, h) {
+function poopNearLiving(npc, x, y, h) {
   const nearHome = Math.hypot(x - npc.homeX, y - npc.homeY) < 0.15;
   const nearWater = Math.abs(y * h - riverYAt(x * window.innerWidth, h)) < river.width;
-  if ((nearHome || nearWater) && !npc.learnedHygiene) {
-    npc.bodyHealth = Math.max(0, npc.bodyHealth - 1);   // got sick
-    npc.learnedHygiene = true;
-    npc.intelligence = Math.min(1000, npc.intelligence + 25);
-    npc.justLearned = 4;
+  const nearCrops = insideField(x, y, window.innerWidth, h);
+  return nearHome || nearWater || nearCrops;
+}
+
+function poopLesson(npc, x, y, h) {
+  if (poopNearLiving(npc, x, y, h)) {
+    // Pooping near the house, crops or water lowers intelligence
+    // and makes him sick. The first time, he also learns from it.
+    npc.intelligence = Math.max(1, npc.intelligence - 20);
+    npc.bodyHealth = Math.max(0, npc.bodyHealth - 1);
+    remember(npc, "Pooped too close to home and got sick");
+    if (!npc.learnedHygiene) {
+      npc.learnedHygiene = true;
+      npc.intelligence = Math.min(1000, npc.intelligence + 25);
+      npc.justLearned = 4;
+    }
   }
 }
 
@@ -2138,6 +2208,7 @@ function refreshKnowledge(npc) {
   if (i >= 300 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
   if (i >= 300 && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
   if (i >= 450 && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
+  if (i >= 400 && !k.cleaning) { k.cleaning = true; discover(npc, "cleaning", "Realized poop near home should be removed", 20); }
 }
 
 function draw() {
