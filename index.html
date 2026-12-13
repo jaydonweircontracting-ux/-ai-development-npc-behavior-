@@ -1780,6 +1780,21 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.knowledge.craftBread && npc.inventory.wheat >= 2 && npc.inventory.bread < 12) {
         npc.state = "crafting";   // craft on the fly, no station
         npc.drinkTimer = 2;
+      } else if (!npc.knowledge.farmWheat && npc.inventory.grassSeed > 2 &&
+                 npc.discoveries.includes("seeds") && Math.random() < 0.3) {
+        // Primitive: drops seeds scattered, most never grow.
+        // Rely on mushrooms until farming is understood.
+        npc.inventory.grassSeed -= 1;
+        if (Math.random() < 0.15) {
+          crops.push({ x: npc.x + (Math.random() - 0.5) * 0.1,
+                       y: npc.y + (Math.random() - 0.5) * 0.1,
+                       planted: gameMinutes, cell: null });
+          think(npc, "🌱 Something grew where I dropped seeds!");
+          learn(npc, 8);
+        } else {
+          think(npc, "Dropped seeds... nothing happens");
+        }
+        npc.state = "wandering";
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell(w, h)) {
         npc.state = "toPlant";
         npc.targetCell = null;
