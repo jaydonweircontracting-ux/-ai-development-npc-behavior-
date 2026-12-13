@@ -996,6 +996,11 @@ canvas.addEventListener("touchmove", e => {
   }
 }, { passive: true });
 canvas.addEventListener("pointerdown", (e) => {
+  const fb = followRect();
+  if (showBars && e.clientX >= fb.x && e.clientX <= fb.x + fb.w &&
+      e.clientY >= fb.y && e.clientY <= fb.y + fb.h) {
+    followNpc = selectedNpc; showBars = false; return;
+  }
   const cb = closeBarsRect();
   if (showBars && e.clientX >= cb.x && e.clientX <= cb.x + cb.w &&
       e.clientY >= cb.y && e.clientY <= cb.y + cb.h) {
@@ -3268,12 +3273,13 @@ function injuryRoll(npc, chance, what) {
 
 // World is 10x10 chunks: positions span 0..10, camera follows
 // the selected NPC (or the first) across the big world.
-let camX = 0, camY = 0, camZoom = 1, camFree = true;
+let camX = 0, camY = 0, camZoom = 1, camFree = true, followNpc = null;
 let camTX = 0, camTY = 0, camTZoom = 1;
 function draw() {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const focus = selectedNpc || npcs[0];
+  const focus = followNpc || selectedNpc || npcs[0];
+  if (followNpc) camFree = false;
   if (focus && !camFree) {
     camTX = focus.x * w - w / (2 * camTZoom);
     camTY = focus.y * h - h / (2 * camTZoom);
@@ -3379,6 +3385,10 @@ function draw() {
       ctx.fillText(label, lx, ly);
       ctx.shadowBlur = 0;
     }
+    if (npc === followNpc) {
+      ctx.strokeStyle = "#ffd400"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(x, y, npc.radius + 7, 0, Math.PI * 2); ctx.stroke();
+    }
     // Thought bubble above the label: yellow internal thoughts
     // are private — other NPCs cannot see or react to them.
     // Only white conversation bubbles are heard.
@@ -3415,6 +3425,7 @@ function draw() {
   if (showBars) {
     drawBars();
     drawCloseBarsButton();
+    drawFollowButton();
   }
 
   // World clock, top right, with fast-forward buttons under it.
@@ -3429,6 +3440,15 @@ function closeBarsRect() {
   return { x: 100, y: 464, w: 120, h: 42 };
 }
 
+function followRect() { const c = closeBarsRect(); return { x: c.x + c.w + 10, y: c.y, w: 120, h: c.h }; }
+function drawFollowButton() {
+  const b = followRect();
+  ctx.fillStyle = "rgba(200, 160, 0, 0.95)";
+  ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 8); ctx.fill();
+  ctx.fillStyle = "#222"; ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("◎ Follow", b.x + b.w / 2, b.y + b.h / 2 + 1);
+}
 function drawCloseBarsButton() {
   const b = closeBarsRect();
   ctx.fillStyle = "rgba(180, 30, 30, 0.9)";
