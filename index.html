@@ -358,7 +358,7 @@ function advanceTime(minutes) {
 
   // Grass randomly grows back so the world never runs out:
   // roughly one new tuft every game hour, up to a cap.
-  grassGrowTimer += minutes;
+  grassGrowTimer += minutes * Math.max(1, npcs.length - 1);
   while (grassGrowTimer >= 60) {
     grassGrowTimer -= 60;
     if (grass.length < 130) {
@@ -372,7 +372,7 @@ function advanceTime(minutes) {
   }
 
   // Mushrooms regrow too, about one every 2 game hours.
-  mushroomGrowTimer += minutes;
+  mushroomGrowTimer += minutes * Math.max(1, npcs.length - 1);
   while (mushroomGrowTimer >= 120) {
     mushroomGrowTimer -= 120;
     if (mushrooms.length < 18) {
@@ -424,7 +424,8 @@ function advanceTime(minutes) {
     }
     // Bread keeps him full longer: hunger drains half as fast
     // while well fed.
-    const hungerMinutesPerPoint = gameMinutes < npc.wellFedUntil ? 360 : 180;
+    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 360 : 180) *
+                                  (npcAge(npc) < 2 ? 1.5 : 1);
     const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
@@ -455,8 +456,9 @@ function advanceTime(minutes) {
     if (nearFire(npc)) {
       npc.warmth = Math.min(npc.maxWarmth, npc.warmth + minutes / 10);
     } else if (effTemp < 8) {
-      let drain = (8 - effTemp) * 0.15 * minutes / 60;
+      let drain = (8 - effTemp) * 0.08 * minutes / 60;
       if (npc.insideHut) drain /= 4;
+      if (npcAge(npc) < 2) drain /= 3;   // held close, kept warm
       npc.warmth = Math.max(0, npc.warmth - drain);
     } else if (effTemp > 12) {
       npc.warmth = Math.min(npc.maxWarmth,
@@ -506,7 +508,7 @@ function advanceTime(minutes) {
     if (npc.hunger <= 0 || npc.water <= 0) intDrain += 4;   // starving brain
     if (npc.flu) intDrain += 2;
     if (intDrain > 0) {
-      npc.intelligence = Math.max(100, npc.intelligence - intDrain * minutes / 180);
+      npc.intelligence = Math.max(120, npc.intelligence - intDrain * minutes / 300);
     }
     // Mushroom poisoning: slow HP loss down to near death (1 HP).
     // Surviving it teaches him a lot.
@@ -1449,14 +1451,19 @@ function updateNpc(npc, dt, w, h) {
   // Exhaustion collapse: days without proper sleep and deeply
   // negative energy -> out cold for a full day, cannot move,
   // and regains no energy during the collapse.
-  if (npc.energy <= -5 && npc.state !== "collapsed") {
+  if (npc.energy <= -8 && npc.state !== "collapsed") {
     npc.state = "collapsed";
     npc.collapseUntil = gameMinutes + 24 * 60;
     think(npc, "Can't... stay awake...");
     remember(npc, "Collapsed from exhaustion");
   }
   if (npc.state === "collapsed") {
-    if (gameMinutes >= npc.collapseUntil) {
+    // Critical needs still wake him: collapse must not starve him.
+    if (npc.hunger <= 2 || npc.water <= 2) {
+      npc.state = "idle";
+      npc.energy = 1;
+      think(npc, "So hungry... must eat");
+    } else if (gameMinutes >= npc.collapseUntil) {
       npc.state = "idle";
       npc.energy = 2;
       npc.energyCap = 5;
@@ -1499,7 +1506,9 @@ function updateNpc(npc, dt, w, h) {
   if (critical === "water" && !doingWater) startNeed(npc, "water", w, h);
   else if (critical === "food" && !doingFood) startNeed(npc, "food", w, h);
   else if (critical === "warmth" && !doingWarmth) startNeed(npc, "warmth", w, h);
-  else if (npc.state === "sleeping" && (npc.hunger <= 3 || npc.water <= 3)) {
+  else if (npc.state === "sleeping" && (npc.hunger <= 3 || npc.water <= 3 ||
+           npcs.some(o => o.crying && (o.parentId === npc.id || o.secondParentId === npc.id)))) {
+    // Baby crying wakes the parent too.
     // Super hungry or thirsty wakes him up, so he never starts
     // dying in his sleep if he went to bed low. He eats/drinks,
     // then the bedtime decision sends him back to bed.
@@ -1507,7 +1516,7 @@ function updateNpc(npc, dt, w, h) {
   }
   else if (!critical && npc.state !== "toCare" && npc.state !== "caring" &&
            npcs.some(o => o !== npc && npcAge(o) < 2 &&
-                          (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id) ? 6 : 5) ||
+                          (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id) ? 7 : 5) ||
                            o.water <= 5 || o.bathroom >= 7 || o.crying))) {
     // Take care of the infant: feed, water, clean.
     npc.state = "toCare";
@@ -1697,13 +1706,13 @@ function updateNpc(npc, dt, w, h) {
         if (baby.hunger <= 5) {
           if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
-          baby.hunger = Math.min(10, baby.hunger + 6);
+          baby.hunger = Math.min(10, baby.hunger + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1.5);
           think(npc, `Fed ${baby.name}`, true);
           think(baby, ["Goo goo!", "Gaga!", "Ba ba!"][Math.floor(Math.random() * 3)], true);
         }
         if (baby.water <= 5) {
-          baby.water = Math.min(10, baby.water + 6);
+          baby.water = Math.min(10, baby.water + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1);
           think(npc, `Gave ${baby.name} water`, true);
         }
@@ -2961,8 +2970,11 @@ function draw() {
       ctx.beginPath();
       ctx.arc(x, y, npc.radius * ageScale(npc), 0, Math.PI * 2);
       ctx.fillStyle = npc.dead ? "#8a8d91" :
-        npcAge(npc) < 2 ? "#7db4ff" : npcAge(npc) < 5 ? "#4d8dff" :
-        npcAge(npc) < 13 ? "#2f6fff" : npc.color;
+        npc.gender === "Female"
+          ? (npcAge(npc) < 2 ? "#ffc2dd" : npcAge(npc) < 5 ? "#ff9ec7" :
+             npcAge(npc) < 13 ? "#ff7fb5" : "#ff5fa2")
+          : (npcAge(npc) < 2 ? "#7db4ff" : npcAge(npc) < 5 ? "#4d8dff" :
+             npcAge(npc) < 13 ? "#2f6fff" : "#1e5eff");
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = npc.dead ? "#5f6266" : "#123a99";
