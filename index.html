@@ -486,11 +486,26 @@ const FOOD_PER_TUFT = 4;
 const SEED_TARGET = 16;            // seeds to stockpile for the field
 const MUSHROOM_STORE_TARGET = 8;   // mushrooms to keep stored
 
-function moveToward(npc, tx, ty, dt, w, h) {
+// With a large bread stockpile he is not as worried about
+// collecting food or seeds: gathering targets shrink, crafting
+// pauses, and he relaxes instead of constantly gathering.
+function seedTarget(npc) {
+  if (npc.inventory.bread >= 12) return 0;
+  if (npc.inventory.bread >= 6) return 4;
+  return SEED_TARGET;
+}
+
+function mushroomTarget(npc) {
+  if (npc.inventory.bread >= 12) return 2;
+  if (npc.inventory.bread >= 6) return 4;
+  return MUSHROOM_STORE_TARGET;
+}
+
+function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
   const dx = (tx - npc.x) * w;
   const dy = (ty - npc.y) * h;
   const dist = Math.hypot(dx, dy);
-  const step = WALK_SPEED * dt;
+  const step = speed * dt;
   if (dist <= step) {
     npc.x = tx;
     npc.y = ty;
@@ -539,8 +554,13 @@ function startNeed(npc, need) {
   // Food: eat from stores first so he isn't running around
   // sporadically. Bread when really hungry (full hunger + slow
   // drain after), mushroom for a normal top-up, grass otherwise
-  // (grass also gives seed for the farm).
-  if (npc.hunger <= CRITICAL_THRESHOLD && npc.inventory.bread > 0) {
+  // (grass also gives seed for the farm). With a large bread
+  // stockpile he doesn't ration it: bread at any hunger need.
+  if (npc.inventory.bread >= 6) {
+    npc.state = "eatingStored";
+    npc.eatItem = "bread";
+    npc.drinkTimer = 1;
+  } else if (npc.hunger <= CRITICAL_THRESHOLD && npc.inventory.bread > 0) {
     npc.state = "eatingStored";
     npc.eatItem = "bread";
     npc.drinkTimer = 1;
@@ -572,27 +592,33 @@ function updateNpc(npc, dt, w, h) {
     const need = normalNeed(npc);
     if (need) {
       startNeed(npc, need);
-    } else if (npc.state === "idle" || npc.state === "returning") {
+    } else if (npc.state === "idle" || npc.state === "returning" || npc.state === "wandering") {
       // Manage the situation and slowly improve it: harvest ripe
       // wheat, craft stored bread, plant seeds, collect more seeds
       // for the field, forage mushrooms to store for later. There
       // is almost always useful work; waiting is the last resort.
+      // A large bread stockpile relaxes all of this.
       if (npc.knowledge.farmWheat && crops.some(c => cropAgeDays(c) >= GROW_DAYS)) {
         npc.state = "toHarvest";
         npc.targetCrop = null;
-      } else if (npc.knowledge.craftBread && npc.inventory.wheat >= 2) {
+      } else if (npc.knowledge.craftBread && npc.inventory.wheat >= 2 && npc.inventory.bread < 12) {
         npc.state = "crafting";   // craft on the fly, no station
         npc.drinkTimer = 2;
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell(w, h)) {
         npc.state = "toPlant";
         npc.targetCell = null;
-      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < SEED_TARGET && grass.length > 0) {
+      } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed < seedTarget(npc) && grass.length > 0) {
         npc.state = "toSeed";
         npc.targetTuft = null;
       } else if (npc.knowledge.forageMushrooms && npc.knowledge.storeFood &&
-                 npc.inventory.mushroom < MUSHROOM_STORE_TARGET && mushrooms.length > 0) {
+                 npc.inventory.mushroom < mushroomTarget(npc) && mushrooms.length > 0) {
         npc.state = "toMushroom";
         npc.targetMushroom = null;
+      } else if (npc.state === "idle") {
+        // Nothing pressing: wander around home and relax.
+        npc.state = "wandering";
+        npc.wanderTarget = null;
+        npc.drinkTimer = 0;
       }
     }
   }
@@ -711,7 +737,7 @@ function updateNpc(npc, dt, w, h) {
       // trip. Gather until he can fill the field (or the stockpile
       // is full), chaining tuft to tuft without going home.
       const empty = emptyCellCount(w, h);
-      const want = empty > 0 ? Math.min(SEED_TARGET, empty) : SEED_TARGET;
+      const want = empty > 0 ? Math.min(seedTarget(npc), empty) : seedTarget(npc);
       if (npc.inventory.grassSeed < want && grass.length > 0) {
         npc.state = "toSeed";
       } else if (empty > 0) {
@@ -777,8 +803,25 @@ function updateNpc(npc, dt, w, h) {
       }
       npc.targetMushroom = null;
       // Keep foraging in a batch until the store is full.
-      npc.state = (npc.inventory.mushroom < MUSHROOM_STORE_TARGET && mushrooms.length > 0)
+      npc.state = (npc.inventory.mushroom < mushroomTarget(npc) && mushrooms.length > 0)
         ? "toMushroom" : "returning";
+    }
+  } else if (npc.state === "wandering") {
+    // Relaxed: stroll around home, pause, stroll again. Needs and
+    // real work interrupt this in the decision above.
+    if (npc.drinkTimer > 0) {
+      npc.drinkTimer -= dt;
+    } else {
+      if (!npc.wanderTarget) {
+        npc.wanderTarget = {
+          x: npc.homeX + (Math.random() * 0.24 - 0.12),
+          y: npc.homeY + (Math.random() * 0.16 - 0.08),
+        };
+      }
+      if (moveToward(npc, npc.wanderTarget.x, npc.wanderTarget.y, dt, w, h, 25)) {
+        npc.wanderTarget = null;
+        npc.drinkTimer = 2 + Math.random() * 3;
+      }
     }
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
@@ -798,6 +841,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "toHarvest" || npc.state === "harvesting") return "Harvesting";
   if (npc.state === "toMushroom" || npc.state === "picking") return "Foraging";
   if (npc.state === "toSeed" || npc.state === "gatheringSeed") return "Collecting seeds";
+  if (npc.state === "wandering" && npc.inventory.bread >= 6) return "Relaxing";
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
