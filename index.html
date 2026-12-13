@@ -934,7 +934,17 @@ function advanceTime(minutes) {
         b.inspectedPeople = b.inspectedPeople || {};
         if (!a.inspectedPeople[b.id]) {
           a.inspectedPeople[b.id] = true;
-          think(a, "🤔🧐 Who is this? Safe?");
+          // Completely random first impression: sometimes they
+          // don't like each other, get scared, attack.
+          const impression = Math.random();
+          if (impression < 0.15) {
+            a.fear = Math.min(10, a.fear + 3);
+            a.anger = Math.min(10, (a.anger ?? 1) + 4);
+            think(a, "😨😠 Stay back!");
+            a.relationships[b.id] = { name: b.name, value: 1, family: false, metDay: 1 };
+          } else {
+            think(a, "🤔🧐 Who is this? Safe?");
+          }
           remember(a, `Inspected ${b.name} carefully`);
           a.talkCooldown = 5;   // stay and try to communicate
         }
