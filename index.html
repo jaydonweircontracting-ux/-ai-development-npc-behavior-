@@ -623,7 +623,7 @@ let showMemories = false;
 let showBars = false;   // tap the blue dot to show his bars
 
 function memoriesButtonRect(w, h) {
-  return { x: w - 118, y: h - 52, w: 106, h: 40 };
+  return { x: w - 132, y: h - 52, w: 120, h: 40 };
 }
 
 canvas.addEventListener("pointerdown", (e) => {
@@ -2445,14 +2445,14 @@ function drawMemoriesButton(w, h) {
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("Memories", b.x + b.w / 2, b.y + b.h / 2 + 1);
+  ctx.fillText("Discoveries", b.x + b.w / 2, b.y + b.h / 2 + 1);
 }
 
 // The NPC's internal discoveries and memories, each NPC's own,
 // ready to talk about when communication comes.
 function drawMemoriesPanel(w, h) {
   const npc = npcs[0];
-  const pw = Math.min(w - 24, 360), ph = Math.min(h - 120, 560);
+  const pw = Math.min(w - 24, 360), ph = Math.min(h - 90, 720);
   const x = (w - pw) / 2, y = 70;
   ctx.fillStyle = "rgba(10, 14, 10, 0.92)";
   ctx.beginPath();
@@ -2487,6 +2487,28 @@ function drawMemoriesPanel(w, h) {
     ctx.fillStyle = got ? "#9be15d" : "#888888";
     ctx.fillText(`${got ? "✓" : "·"} ${label}`, x + 16, ly);
     ly += 17;
+  }
+  ly += 8;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 15px system-ui, sans-serif";
+  ctx.fillText("Crafting requirements", x + 16, ly); ly += 22;
+  ctx.font = "13px system-ui, sans-serif";
+  const inv = npc.inventory;
+  const recipes = [
+    ["Farming (plant seeds)", npc.knowledge.farmWheat, `int 120 · seeds ${inv.grassSeed}`],
+    ["Bread (2 wheat)", npc.knowledge.craftBread, `int 300 · wheat ${inv.wheat}/2`],
+    ["Sticks (1 log → 4)", npc.knowledge.craftWood, `int 300 · logs ${inv.logs}/1`],
+    ["Planks (1 log → 2)", npc.knowledge.craftWood, `int 300 · logs ${inv.logs}/1`],
+    ["Campfire (3 stone + 2 sticks)", npc.knowledge.fire,
+     `fire + int 380 · stone ${inv.stone}/3 sticks ${inv.sticks}/2`],
+    ["Hut (10 logs)", npc.knowledge.buildHut, `int 450 · logs ${inv.logs}/10`],
+    ["Outhouse (8 logs)", !!hut, `hut first · logs ${inv.logs}/8`],
+  ];
+  for (const [label, got, req] of recipes) {
+    ctx.fillStyle = got ? "#9be15d" : "#888888";
+    ctx.fillText(`${got ? "✓" : "🔒"} ${label}`, x + 16, ly); ly += 16;
+    ctx.fillStyle = "#aaaaaa";
+    ctx.fillText(`    ${req}`, x + 16, ly); ly += 18;
   }
   ly += 8;
   ctx.fillStyle = "#ffffff";
