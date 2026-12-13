@@ -1211,11 +1211,20 @@ function updateNpc(npc, dt, w, h) {
     // before doing anything else.
     npc.state = "toWash";
   }
-  else if (!critical && npc.bathroom >= 7.5 - npc.cleanliness * 1.5 &&
+  else if (npc.bathroom >= 8.5 &&
+           npc.state !== "toBathroom" && npc.state !== "relieving") {
+    // Desperate: bathroom beats everything, even critical needs
+    // and sleep, so he releases when needed instead of waiting
+    // until he shits himself at 10.
+    npc.insideHut = false;
+    npc.state = "toBathroom";
+    npc.bathroomSpot = null;
+  }
+  else if (!critical && npc.bathroom >= 6 - npc.cleanliness * 1.5 &&
            npc.state !== "toBathroom" && npc.state !== "relieving" &&
-           (npc.state !== "sleeping" || npc.bathroom >= 9.5)) {
-    // Bathroom at 7-8: go find a spot away from home and relieve
-    // himself before it hits 10. Wakes him if it's desperate.
+           npc.state !== "sleeping") {
+    // Bathroom getting full: go find a spot away from home and
+    // relieve himself well before it hits 10.
     npc.insideHut = false;
     npc.state = "toBathroom";
     npc.bathroomSpot = null;
@@ -1400,10 +1409,15 @@ function updateNpc(npc, dt, w, h) {
           ? [[0.08, 0.1], [0.92, 0.1], [0.08, 0.55], [0.92, 0.55]]
           : [[npc.homeX - 0.22, npc.homeY - 0.12], [npc.homeX + 0.22, npc.homeY - 0.12],
              [npc.homeX - 0.25, npc.homeY + 0.08], [npc.homeX + 0.05, npc.homeY - 0.2]];
-        const spot = candidates.find(([x, y]) =>
+        const valid = candidates.filter(([x, y]) =>
           x > 0.05 && x < 0.95 && y > 0.05 &&
           y * h < riverYAt(x * w, h) - river.width / 2 - 30 &&
-          !insideField(x, y, w, h)) || [npc.homeX - 0.2, npc.homeY];
+          !insideField(x, y, w, h));
+        // Desperate: nearest spot wins, no time for far corners.
+        const spot = (npc.bathroom >= 8.5 && valid.length
+          ? valid.sort((a, b) => Math.hypot(a[0] - npc.x, a[1] - npc.y) -
+                                 Math.hypot(b[0] - npc.x, b[1] - npc.y))[0]
+          : valid[0]) || [npc.homeX - 0.2, npc.homeY];
         npc.bathroomSpot = { x: spot[0], y: spot[1] };
       }
     }
