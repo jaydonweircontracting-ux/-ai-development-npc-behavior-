@@ -82,6 +82,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     relationships: {},   // id -> { name, value 1-10, family, metDay }
     ageDays: Math.max(0, (ageYears - 1) * 12),
     gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
+    language: 0,   // first people can't talk: words are learned
     wellFedUntil: 0 };
 }
 
@@ -584,6 +585,11 @@ function advanceTime(minutes) {
       think(npc, `Welcome to the world, ${baby.name} ❤️`, true);
       npcs.push(baby);
     }
+    if (npcAge(npc) < 13 && npc.parentId) {
+      const par = npcs.find(o => o.id === npc.parentId);
+      if (par) npc.language = Math.min(par.language || 0,
+        (npc.language || 0) + minutes / 1440 * 2);
+    }
     npc.ageDays = (npc.ageDays || 0) + minutes / 1440;
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
@@ -721,6 +727,11 @@ function advanceTime(minutes) {
             metDay: Math.floor(gameMinutes / 1440) + 1,
           };
           remember(me, `Met ${other.name}`);
+          // Introduce themselves once they have words for it.
+          if (me.language >= 20 && npcAge(me) >= 4) {
+            think(me, me.language < 50 ? `Me ${me.name}. You?` :
+                      `Hi, I'm ${me.name}. Nice to meet you`, true);
+          }
         }
         const rel = me.relationships[other.id];
         if (compatibility >= 7) rel.value = Math.min(10, rel.value + 0.5);
@@ -2748,6 +2759,7 @@ function discover(npc, key, text, gain) {
   if (npc.discoveries.includes(key)) return false;
   npc.discoveries.push(key);
   npc.intelligence = Math.min(1000, npc.intelligence + gain);
+  npc.language = Math.min(100, (npc.language || 0) + 2);   // new things need new words
   remember(npc, text);
   npc.justLearned = 4;
   think(npc, "💡 " + text);
@@ -2882,6 +2894,17 @@ function think(npc, text, conversation = false) {
       : npc.feeling <= 3 ? ["Mad!", "😠 Goo!", "No!"]
       : ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Attention!", "Play!", "Look!"];
     text = baby[Math.floor(Math.random() * baby.length)];
+  }
+  if (conversation && npcAge(npc) >= 4) {
+    // Language is learned, not automatic: caveman grunts first,
+    // then simple words, then fluent speech.
+    if (npc.language < 20) {
+      const grunt = ["Oonga boonga!", "Unga!", "Hrmph", "Ooh ooh!", "Bonga!", "👋 Unga unga"];
+      text = grunt[Math.floor(Math.random() * grunt.length)];
+    } else if (npc.language < 50) {
+      text = text.split(" ").slice(0, 3).join(" ") + "...";
+    }
+    npc.language = Math.min(100, npc.language + 1.5);
   }
   npc.thought = text;
   npc.thoughtUntil = gameMinutes + 3;
