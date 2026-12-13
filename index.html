@@ -255,6 +255,11 @@ const tempKeyframes = [
   [19, 10], [21, 3], [22, 0], [24, -2],
 ];
 
+function forestDensity(npc) {
+  let n = 0;
+  for (const t of trees) if (Math.hypot(t.x - npc.x, t.y - npc.y) < 0.25) n++;
+  return n;
+}
 function areaTemp() {
   const hour = (gameMinutes % (24 * 60)) / 60;
   const seasonOffset = { Winter: -12, Spring: -2, Summer: 6, Fall: -4 }[season()];
@@ -705,6 +710,13 @@ function advanceTime(minutes) {
     npc.vitality += (vitalityTarget - npc.vitality) * minutes / 180;
     npc.vitality += Math.sin(gameMinutes / 47) * minutes / 60;   // fluctuation
     npc.vitality = Math.max(1, Math.min(100, npc.vitality));
+    // Woods are scary, darker and colder: prefer open ground,
+    // venture in only when needed.
+    if (forestDensity(npc) >= 6) {
+      npc.fear = Math.min(10, npc.fear + minutes / 30);
+      npc.warmth = Math.max(0, npc.warmth - minutes / 240);
+      if (Math.random() < minutes / 120) think(npc, "🌲 Too dark in these woods...");
+    }
     // Fear: goes down at night, slowly increases over long
     // periods in the day toward his baseline, and drops when he
     // takes damage.
