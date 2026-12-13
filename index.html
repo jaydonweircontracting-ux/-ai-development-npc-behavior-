@@ -482,6 +482,10 @@ function advanceTime(minutes) {
       poops.push({ x: npc.x, y: npc.y, born: gameMinutes });
       npc.bathroom = 0;
       npc.justPooped = 3;
+      // Shitting himself at 10: intelligence falls by 4 (40 on
+      // the 1-1000 scale).
+      npc.intelligence = Math.max(1, npc.intelligence - 40);
+      remember(npc, "Shit myself. Humiliating");
       poopLesson(npc, npc.x, npc.y, window.innerHeight);
     }
     if (npc.justPooped > 0) npc.justPooped -= minutes;
