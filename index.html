@@ -3294,31 +3294,28 @@ function draw() {
   ctx.fillStyle = { Winter: "#dfe9ee", Spring: "#2e9e44", Summer: "#35b04d", Fall: "#7a9e3a" }[season()];
   ctx.fillRect(0, 0, w, h);
 
-  // Grass.
-  for (const tuft of grass) {
+  // Cull to camera view: only draw what's on screen (no lag).
+  const vx0 = camX - 60, vy0 = camY - 60;
+  const vx1 = camX + w / camZoom + 60, vy1 = camY + h / camZoom + 60;
+  const visible = (x, y) => x * w > vx0 && x * w < vx1 && y * h > vy0 && y * h < vy1;
+  for (const tuft of grass) if (visible(tuft.x, tuft.y))
     drawGrass(tuft.x * w, tuft.y * h, tuft.scale, tuft.lean);
-  }
-
-  // Mushrooms.
-  for (const m of mushrooms) {
+  for (const m of mushrooms) if (visible(m.x, m.y))
     drawMushroom(m.x * w, m.y * h, m.scale);
-  }
 
   // River.
   drawRiver(w, h);
 
   // Rocks.
-  for (const rock of rocks) {
+  for (const rock of rocks) if (visible(rock.x, rock.y))
     drawRock(rock.x * w, rock.y * h, rock.scale, rock.seed);
-  }
 
   // Crop field.
   drawCrops(w, h);
 
   // Trees.
-  for (const tree of trees) {
+  for (const tree of trees) if (visible(tree.x, tree.y))
     drawTree(tree.x * w, tree.y * h, tree.scale);
-  }
 
   // Hut and campfire.
   drawPoops(w, h);
