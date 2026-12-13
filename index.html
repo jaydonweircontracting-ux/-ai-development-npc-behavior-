@@ -279,9 +279,10 @@ function advanceTime(minutes) {
       npc.health = Math.max(1, npc.health - starvingMinutes / 60);
     }
     // Full food and water: health slowly heals back to full,
-    // 1 HP per game hour.
+    // 1 HP per game hour, twice as fast while resting.
     if (npc.hunger >= 8 && npc.water >= 8 && npc.health < npc.maxHealth) {
-      npc.health = Math.min(npc.maxHealth, npc.health + minutes / 60);
+      const rate = npc.state === "resting" ? minutes / 30 : minutes / 60;
+      npc.health = Math.min(npc.maxHealth, npc.health + rate);
     }
     if (npc.starveTimer >= 24 * 60) {
       npc.health = 0;
@@ -560,11 +561,25 @@ function urgentNeed(npc) {
 }
 
 function normalNeed(npc) {
-  const waterNeed = npc.water <= NEED_THRESHOLD;
-  const foodNeed = npc.hunger <= NEED_THRESHOLD;
+  // Low HP: top up food and water sooner to stay in healing range.
+  const threshold = npc.health <= 6 ? 7 : NEED_THRESHOLD;
+  const waterNeed = npc.water <= threshold;
+  const foodNeed = npc.hunger <= threshold;
   if (waterNeed && foodNeed) return npc.water <= npc.hunger ? "water" : "food";
   if (waterNeed) return "water";
   if (foodNeed) return "food";
+  return null;
+}
+
+// Super low HP: he wants to refill it. Healing needs full food
+// and water, so topping both up becomes the priority.
+function healNeed(npc) {
+  if (npc.health > 3) return null;
+  const foodLow = npc.hunger < 9;
+  const waterLow = npc.water < 9;
+  if (foodLow && waterLow) return npc.hunger <= npc.water ? "food" : "water";
+  if (foodLow) return "food";
+  if (waterLow) return "water";
   return null;
 }
 
@@ -579,7 +594,7 @@ function startNeed(npc, need) {
   // drain after), mushroom for a normal top-up, grass otherwise
   // (grass also gives seed for the farm). With a large bread
   // stockpile he doesn't ration it: bread at any hunger need.
-  if (npc.inventory.bread >= 6) {
+  if (npc.inventory.bread >= 6 || (npc.health <= 3 && npc.inventory.bread > 0)) {
     npc.state = "eatingStored";
     npc.eatItem = "bread";
     npc.drinkTimer = 1;
@@ -616,11 +631,16 @@ function updateNpc(npc, dt, w, h) {
   if (critical === "water" && !doingWater) startNeed(npc, "water");
   else if (critical === "food" && !doingFood) startNeed(npc, "food");
   else if (!critical && !doingWater && !doingFood &&
-           npc.state !== "sleeping" && npc.state !== "toBed") {
+           npc.state !== "sleeping" && npc.state !== "toBed" &&
+           npc.state !== "resting" && npc.state !== "toRest") {
+    // Super low HP beats work: top up food and water to heal.
     // Normal needs interrupt farming/crafting/foraging.
-    const need = normalNeed(npc);
+    const need = healNeed(npc) || normalNeed(npc);
     if (need) {
       startNeed(npc, need);
+    } else if (npc.health <= 3) {
+      // Fed and watered but still hurt: go home and rest to heal.
+      npc.state = "toRest";
     } else if (isBedtime()) {
       // 10 PM to 2 AM: stop work, go to his starting position
       // and sleep. Wake time is 8 hours after he gets to bed, so
@@ -843,6 +863,17 @@ function updateNpc(npc, dt, w, h) {
       npc.state = (npc.inventory.mushroom < mushroomTarget(npc) && mushrooms.length > 0)
         ? "toMushroom" : "returning";
     }
+  } else if (npc.state === "toRest") {
+    if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
+      npc.state = "resting";
+    }
+  } else if (npc.state === "resting") {
+    // Rest at home until healed back up. If food or water drops
+    // out of healing range, get up and top up. Critical needs
+    // interrupt in the decision above.
+    if (npc.health >= 7 || npc.hunger < 8 || npc.water < 8) {
+      npc.state = "idle";
+    }
   } else if (npc.state === "toBed") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
       npc.state = "sleeping";
@@ -894,6 +925,7 @@ function npcNeedLabel(npc) {
   if (npc.state === "wandering" && npc.inventory.bread >= 6) return "Relaxing";
   if (npc.state === "toBed") return "Bedtime";
   if (npc.state === "sleeping") return "Sleeping";
+  if (npc.state === "toRest" || npc.state === "resting") return "Resting";
   if (npc.hunger <= NEED_THRESHOLD) return "Food" + bang(npc.hunger);
   if (npc.water <= NEED_THRESHOLD) return "Water" + bang(npc.water);
   return null;
