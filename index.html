@@ -3267,11 +3267,11 @@ function draw() {
   const h = window.innerHeight;
   const focus = npcs.find(n => n.id === selectedId) || npcs[0];
   if (focus && !camFree) {
-    camX += (focus.x * w - w / 2 - camX) * 0.08;
-    camY += (focus.y * h - h / 2 - camY) * 0.08;
-    camX = Math.max(0, Math.min(9 * w, camX));
-    camY = Math.max(0, Math.min(9 * h, camY));
+    camX = focus.x * w - w / (2 * camZoom);
+    camY = focus.y * h - h / (2 * camZoom);
   }
+  camX = Math.max(-w, Math.min(10 * w, camX));
+  camY = Math.max(-h, Math.min(10 * h, camY));
   ctx.save();
   ctx.scale(camZoom, camZoom);
   ctx.translate(-camX, -camY);
