@@ -2456,7 +2456,8 @@ function advanceTime(minutes) {
     // while well fed.
     const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 480 : 240) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
-    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
+    // Food and water use separate survival clocks: one water point lasts about 3 game-hours, food about 4.
+    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 180);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
     npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 240 : 180));
@@ -2717,18 +2718,16 @@ function advanceTime(minutes) {
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
     // and fluctuates on its own like a living brain.
-    const barSum = npc.health + npc.hunger + npc.water + npc.warmth +
-                   npc.feeling + npc.energy + npc.bodyHealth +
-                   (10 - npc.bathroom) + (10 - npc.fear);
-    if (npc.lastBarSum !== undefined) {
-      npc.vitality += (barSum - npc.lastBarSum) * 2;
-    }
-    npc.lastBarSum = barSum;
-    const vitalityTarget = 30 + npc.feeling * 3 + npc.bodyHealth * 2 +
-                           (npc.flu ? -15 : 0) + (npc.poisoned > 0 ? -20 : 0);
-    npc.vitality += (vitalityTarget - npc.vitality) * minutes / 180;
-    npc.vitality += Math.sin(gameMinutes / 47) * minutes / 60;   // fluctuation
-    npc.vitality = Math.max(1, Math.min(100, npc.vitality));
+    // Vitality is a slow overall-condition score, not another mood meter.
+    const vitalityTarget = Math.max(0, Math.min(100,
+      (npc.health / (npc.maxHealth || 10)) * 28 +
+      (npc.bodyHealth / 10) * 20 + (npc.hunger / 10) * 15 +
+      (npc.water / 10) * 15 + (npc.warmth / 10) * 10 +
+      (Math.max(0, npc.energy) / (npc.maxEnergy || 10)) * 7 +
+      (npc.feeling / 10) * 5 - (npc.flu ? 8 : 0) -
+      (npc.poisoned > 0 ? 12 : 0)));
+    npc.vitality += (vitalityTarget - npc.vitality) * Math.min(1, minutes / 360);
+    npc.vitality = Math.max(0, Math.min(100, npc.vitality));
     // Woods are scary, darker and colder: prefer open ground,
     // venture in only when needed.
     if (forestDensity(npc) >= 6) {
@@ -3096,12 +3095,13 @@ function advanceTime(minutes) {
           }
         }
         const rel = me.relationships[other.id];
-        let delta = compatibility >= 7 ? 0.5 : compatibility <= 3 ? -1 : 0.1;
-        delta += (me.love - 5) * 0.05 + (other.love - 5) * 0.07;
-        delta -= (me.evil - 5) * 0.06 + (other.evil - 5) * 0.08;
-        delta -= (other.annoying - 5) * 0.11 + (me.annoying - 5) * 0.03;
-        if (rel.family) delta = Math.max(delta, -0.2);   // family forgives
-        rel.value = clampBar(rel.value + Math.max(-1.4, Math.min(1, delta)));
+        // Relationships grow or deteriorate through repeated experiences, not one chat.
+        let delta = compatibility >= 7 ? 0.12 : compatibility <= 3 ? -0.16 : 0.015;
+        delta += (me.love - 5) * 0.012 + (other.love - 5) * 0.016;
+        delta -= (me.evil - 5) * 0.014 + (other.evil - 5) * 0.018;
+        delta -= (other.annoying - 5) * 0.022 + (me.annoying - 5) * 0.006;
+        if (rel.family) delta = Math.max(delta, -0.08);
+        rel.value = clampBar(rel.value + Math.max(-0.28, Math.min(0.24, delta)));
       }
       if (compatibility >= 7) {
         a.feeling = Math.min(10, a.feeling + 0.5);
@@ -3455,7 +3455,7 @@ canvas.addEventListener("touchmove", e => {
   if (showMemories) {
     window.__discScroll = Math.max(0, Math.min(1200, (window.__discScroll || 0) + dy));
   } else if (selectedNpc && e.touches[0].clientX < 300) {
-    window.__barScroll = Math.max(0, Math.min(1400, (window.__barScroll || 0) + dy));
+    window.__barScroll = Math.max(0, Math.min(window.__barMaxScroll || 1400, (window.__barScroll || 0) + dy));
   }
   window.__lastBarY = e.touches[0].clientY;
 }, { passive: true });
@@ -3607,149 +3607,125 @@ function drawGrass(x, y, scale, lean) {
   }
 }
 
-function drawBar(y, value, max, color, label) {
-  const x = 100, w = 160, h = 17;
-  // Label beside the bar.
-  if (label) {
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 14px system-ui, sans-serif";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-    ctx.shadowBlur = 3;
-    ctx.fillText(label, x - 8, y + h / 2 + 1);
-    ctx.shadowBlur = 0;
-  }
-  // Backing.
-  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
-  ctx.beginPath();
-  ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 6);
-  ctx.fill();
-  // Empty part.
-  ctx.fillStyle = "#3a3a3a";
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 4);
-  ctx.fill();
-  // Fill.
-  const frac = Math.max(0, Math.min(1, value / max));
+function drawBar(y, value, max, color, label, polarity = "good") {
+  const x = 100, w = 160, h = 15;
+  const safeMax = Math.max(1, Number(max) || 10);
+  const numeric = Number.isFinite(Number(value)) ? Number(value) : 0;
+  const v = Math.max(0, Math.min(safeMax, numeric));
+  const frac = v / safeMax;
+  let fill = color;
+  if (polarity === "good") fill = frac < 0.22 ? "#d94b4b" : frac < 0.48 ? "#e5ad36" : color;
+  if (polarity === "bad") fill = frac > 0.72 ? "#d94b4b" : frac > 0.42 ? "#e5ad36" : "#55b879";
+  ctx.fillStyle = "#f0f2ef"; ctx.font = "12px system-ui, sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.fillText(label, x - 8, y + h / 2, 88);
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 5); ctx.fill();
+  ctx.fillStyle = "#353b38"; ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill();
   if (frac > 0) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w * frac, h, 4);
-    ctx.fill();
+    ctx.fillStyle = fill; ctx.beginPath();
+    ctx.roundRect(x, y, Math.max(4, w * frac), h, 4); ctx.fill();
   }
-  // Number.
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 14px system-ui, sans-serif";
+  ctx.fillStyle = "#ffffff"; ctx.font = "bold 11px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(String(Math.ceil(value)), x + w / 2, y + h / 2 + 1);
+  ctx.fillText(safeMax >= 100 ? Math.round(v).toString() : v.toFixed(1), x + w / 2, y + h / 2 + 0.5);
 }
 
 function drawBars() {
   const npc = ensureTraits(selectedNpc);
-  // Locked panel with scrollbar.
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
-  ctx.fillRect(0, 60, 300, window.innerHeight - 60);
-  const scrollFrac = (window.__barScroll || 0) / 1400;
-  ctx.fillStyle = "#ffd400";
-  ctx.fillRect(292, 60 + scrollFrac * (window.innerHeight - 160), 6, 80);
-  let y = 80 - (window.__barScroll || 0);
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("NEEDS / BODY",100,y); y+=16;
-  drawBar(y, npc.health ?? 5, npc.maxHealth, "#35d435", "HP"); y+=19;
-  drawBar(y, npc.hunger ?? 5, npc.maxHunger, "#f08c1e", "Food"); y+=19;
-  drawBar(y, npc.water ?? 5, npc.maxWater, "#2f7fe0", "Water"); y+=19;
-  drawBar(y, npc.warmth ?? 5, npc.maxWarmth, "#ff6fa5", "Warmth"); y+=19;
-  drawBar(y, npc.energy ?? 5, npc.maxEnergy, "#9be15d", "Energy"); y+=19;
-  drawBar(y, npc.bathroom ?? 5, 10, "#a0522d", "Bathroom"); y+=19;
-  drawBar(y, npc.bodyHealth ?? 5, 10, "#d64545", "Health"); y+=19;
-  drawBar(y, npc.vitality ?? 5, 100, "#ff8c42", "Vitality"); y+=19;
-  drawBar(y, npc.pain ?? 5, 10, "#d32f2f", "Pain"); y+=19;
-  drawBar(y, npc.immunity ?? 5, 10, "#66bb6a", "Immunity"); y+=19;
-  drawBar(y, npc.strength ?? 5, 10, "#8d6e63", "Strength"); y+=19;
-  drawBar(y, npc.agility ?? 5, 10, "#26a69a", "Agility"); y+=19;
-  drawBar(y, npc.smell ?? 5, 10, "#aed581", "Smell"); y+=19;
-  y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BODY PARTS",100,y); y+=16;
+  const panelH = Math.max(220, window.innerHeight - 60);
+  const scroll = window.__barScroll || 0;
+  ctx.fillStyle = "rgba(0,0,0,0.76)"; ctx.fillRect(0, 60, 300, panelH);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 60, 300, panelH - 6); ctx.clip();
+  let y = 80 - scroll;
+  const heading = title => {
+    y += 5; ctx.fillStyle = "#ffd45a"; ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(title, 12, y + 7); y += 19;
+  };
+  const row = (label, value, max, color, polarity = "good") => {
+    drawBar(y, value, max, color, label, polarity); y += 19;
+  };
+  heading("SURVIVAL & BODY");
+  row("Health", npc.health, npc.maxHealth, "#55bd70");
+  row("Food", npc.hunger, npc.maxHunger, "#e69a36");
+  row("Water", npc.water, npc.maxWater, "#4298e8");
+  row("Warmth", npc.warmth, npc.maxWarmth, "#e88aa8");
+  row("Energy", npc.energy, npc.maxEnergy, "#9bcf58");
+  row("Bathroom", npc.bathroom, 10, "#a87855", "bad");
+  row("Body condition", npc.bodyHealth, 10, "#55bd70");
+  row("Overall vitality", npc.vitality, 100, "#e8a04a");
+  row("Pain", npc.pain ?? 0, 10, "#d94b4b", "bad");
+  row("Immunity", npc.immunity ?? 5, 10, "#66bb78");
+  row("Strength", npc.strength ?? 5, 10, "#9b8874");
+  row("Agility", npc.agility ?? 5, 10, "#35a99a");
+  heading("INJURIES");
   for (const part of ["head","torso","armL","armR","legL","legR"])
-    { drawBar(y, npc.bodyParts?.[part] ?? 10, 10, "#ef9a9a", part); y+=19; }
-  y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SENSES",100,y); y+=16;
-  drawBar(y, effectiveSight(npc), 10, "#e8e8e8", "Sight"); y+=19;
-  drawBar(y, npc.hearing ?? 5, 10, "#80cbc4", "Hearing"); y+=19;
-  y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BRAIN",100,y); y+=16;
-  drawBar(y, npc.intelligence ?? 5, 1000, "#f2c531", "Intelligence"); y+=19;
-  drawBar(y, npc.memoryQ ?? 5, 10, "#5c6bc0", "Memory"); y+=19;
-  drawBar(y, npc.creativity ?? 5, 10, "#ab47bc", "Creativity"); y+=19;
-  drawBar(y, npc.personality ?? 5, 10, "#2ec4b6", "Personality"); y+=19;
-  y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("MIND",100,y); y+=16;
-  drawBar(y, npc.processing ?? 5, 10, "#4dd0e1", "Processing"); y+=19;
-  drawBar(y, npc.imaging ?? 5, 10, "#ba68c8", "Imaging"); y+=19;
-  drawBar(y, npc.consciousness ?? 1, 10, "#ffd54f", "Conscious"); y+=25;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("EMOTIONS",100,y); y+=16;
-  drawBar(y, npc.feeling ?? 5, 10, "#b565d8", "Feeling"); y+=19;
-  drawBar(y, npc.fear ?? 5, 10, "#5b4a8a", "Fear"); y+=19;
-  drawBar(y, npc.anger ?? 5, 10, "#e53935", "Anger"); y+=19;
-  drawBar(y, npc.stress ?? 5, 10, "#ef5350", "Stress"); y+=19;
-  drawBar(y, npc.loneliness ?? 5, 10, "#7986cb", "Lonely"); y+=19;
-  drawBar(y, npc.safety ?? 5, 10, "#4dd0e1", "Safety"); y+=19;
-  drawBar(y, npc.courage ?? 5, 10, "#ffb300", "Courage"); y+=19;
-  drawBar(y, npc.patience ?? 5, 10, "#a1887f", "Patience"); y+=19;
-  y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("WANTS / SOCIAL",100,y); y+=16;
-  drawBar(y, npc.empathy ?? 5, 10, "#f48fb1", "Empathy"); y+=19;
-  drawBar(y, npc.chatty ?? 5, 10, "#81c784", "Chat"); y+=19;
-  drawBar(y, npc.love ?? 5, 10, "#e91e63", "Love"); y+=19;
-  drawBar(y, npc.annoying ?? 5, 10, "#cddc39", "Annoying"); y+=19;
-  drawBar(y, npc.trust ?? 5, 10, "#4fc3f7", "Trust"); y+=19;
-  drawBar(y, npc.jealousy ?? 5, 10, "#7cb342", "Jealousy"); y+=19;
-  drawBar(y, npc.reputation ?? 5, 10, "#ba68c8", "Reputation"); y+=19;
-  drawBar(y, npc.attraction ?? 5, 10, "#f06292", "Attraction"); y+=19;
-  drawBar(y, npc.leadership ?? 5, 10, "#ffa726", "Leadership"); y+=19;
-  drawBar(y, npc.loyalty ?? 5, 10, "#42a5f5", "Loyalty"); y+=19;
-  y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
-  drawBar(y, npc.horny ?? 5, 10, "#ec407a", "Horny"); y+=19;
-  drawBar(y, npc.personalSpace ?? 5, 10, "#26a69a", "Personal Space"); y+=19;
-  drawBar(y, npc.engineering ?? 5, 10, "#8d6e63", "Engineering"); y+=19;
-  drawBar(y, npc.planning ?? 5, 10, "#5c6bc0", "Planning"); y+=19;
-  drawBar(y, npc.design ?? 5, 10, "#ab47bc", "Design"); y+=19;
-  drawBar(y, npc.honesty ?? 5, 10, "#66bb6a", "Honesty"); y+=19;
-  drawBar(y, npc.stamina ?? 10, 10, "#ffca28", "Stamina"); y+=19;
-  drawBar(y, npc.taste ?? 5, 10, "#ec407a", "Taste"); y+=19;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
-  drawBar(y, npc.evil ?? 5, 10, "#b71c1c", "Evilness"); y+=19;
-  drawBar(y, npc.pride ?? 5, 10, "#6a1b9a", "Pride"); y+=19;
-  drawBar(y, npc.greed ?? 5, 10, "#f9a825", "Greed"); y+=19;
-  drawBar(y, npc.wrath ?? 5, 10, "#c62828", "Wrath"); y+=19;
-  drawBar(y, npc.envy ?? 5, 10, "#2e7d32", "Envy"); y+=19;
-  drawBar(y, npc.lust ?? 5, 10, "#ad1457", "Lust"); y+=19;
-  drawBar(y, npc.gluttony ?? 5, 10, "#ef6c00", "Gluttony"); y+=19;
-  drawBar(y, npc.sloth ?? 5, 10, "#546e7a", "Sloth"); y+=19;
-  y+=6;
-  // Inventory under the bars.
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 14px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-  ctx.shadowBlur = 3;
-  ctx.fillText(
-    `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
-    `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
-    (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 525);
-  ctx.fillText(
-    `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
-    `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 545);
-  ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 565);
-  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 585);
-  ctx.shadowBlur = 0;
+    row(({head:"Head",torso:"Torso",armL:"Left arm",armR:"Right arm",legL:"Left leg",legR:"Right leg"})[part],
+      npc.bodyParts?.[part] ?? 10, 10, "#df9292");
+  heading("SENSES");
+  row("Sight", effectiveSight(npc), 10, "#d8dfe5");
+  row("Hearing", npc.hearing ?? 5, 10, "#80cbc4");
+  heading("KNOWING & LEARNING");
+  row("Intelligence", npc.intelligence ?? 200, 1000, "#e6c34b");
+  row("Memory", npc.memoryQ ?? 5, 10, "#7887d8");
+  row("Creativity", npc.creativity ?? 5, 10, "#b27ad0");
+  row("Consciousness", npc.consciousness ?? 1, 10, "#e7ca57");
+  row("Processing", npc.processing ?? 5, 10, "#4dd0e1");
+  row("Imaging", npc.imaging ?? 5, 10, "#ba68c8");
+  heading("EMOTIONAL STATE");
+  row("Mood", npc.feeling, 10, "#b565d8");
+  row("Fear", npc.fear, 10, "#7962ad", "bad");
+  row("Anger", npc.anger, 10, "#e45b52", "bad");
+  row("Stress", npc.stress ?? 5, 10, "#ef5350", "bad");
+  row("Loneliness", npc.loneliness ?? 5, 10, "#7986cb", "bad");
+  row("Sense of safety", npc.safety, 10, "#4dd0e1");
+  row("Courage", npc.courage ?? 5, 10, "#ffb300");
+  row("Patience", npc.patience ?? 5, 10, "#a1887f");
+  heading("SOCIAL & RELATIONSHIPS");
+  row("Empathy", npc.empathy, 10, "#f48fb1");
+  row("Talkativeness", npc.chatty, 10, "#81c784");
+  row("Loving nature", npc.love, 10, "#e91e63");
+  row("Annoying habits", npc.annoying, 10, "#cddc39", "bad");
+  row("Trust", npc.trust ?? 5, 10, "#4fc3f7");
+  row("Jealousy", npc.jealousy ?? 5, 10, "#7cb342", "bad");
+  row("Reputation", npc.reputation ?? 5, 10, "#ba68c8");
+  row("Attraction", npc.attraction ?? 5, 10, "#f06292");
+  row("Leadership", npc.leadership ?? 5, 10, "#ffa726");
+  row("Loyalty", npc.loyalty ?? 5, 10, "#42a5f5");
+  heading("ABILITIES & PREFERENCES");
+  row("Personal space", npc.personalSpace ?? 5, 10, "#26a69a");
+  row("Engineering", npc.engineering ?? 5, 10, "#8d6e63");
+  row("Planning", npc.planning ?? 5, 10, "#5c6bc0");
+  row("Design", npc.design ?? 5, 10, "#ab47bc");
+  row("Honesty", npc.honesty ?? 5, 10, "#66bb6a");
+  row("Stamina", npc.stamina ?? 5, 10, "#ffca28");
+  row("Taste", npc.taste ?? 5, 10, "#ec407a");
+  row("Sex drive", npc.horny ?? 5, 10, "#ec6a9b", "neutral");
+  heading("TEMPERAMENT");
+  row("Evilness", npc.evil, 10, "#b71c1c", "bad");
+  row("Pride", npc.pride ?? 5, 10, "#6a1b9a", "bad");
+  row("Greed", npc.greed ?? 5, 10, "#f9a825", "bad");
+  row("Wrath", npc.wrath ?? 5, 10, "#c62828", "bad");
+  row("Envy", npc.envy ?? 5, 10, "#2e7d32", "bad");
+  row("Lust", npc.lust ?? 5, 10, "#ad1457", "bad");
+  row("Gluttony", npc.gluttony ?? 5, 10, "#ef6c00", "bad");
+  row("Sloth", npc.sloth ?? 5, 10, "#546e7a", "bad");
+  y += 12;
+  const contentBottom = y + scroll;
+  const maxScroll = Math.max(0, contentBottom - (window.innerHeight - 90));
+  window.__barMaxScroll = maxScroll;
+  if (window.__barScroll > maxScroll) window.__barScroll = maxScroll;
+  ctx.restore();
+  if (maxScroll > 0) {
+    const trackY = 68, trackH = Math.max(60, panelH - 28);
+    const thumbH = Math.max(34, trackH * panelH / (panelH + maxScroll));
+    const thumbY = trackY + (trackH - thumbH) * (Math.min(maxScroll, scroll) / maxScroll);
+    ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(292, trackY, 4, trackH);
+    ctx.fillStyle = "#ffd45a"; ctx.fillRect(292, thumbY, 4, thumbH);
+  }
+  ctx.fillStyle = "#ffffff"; ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.textAlign = "left"; ctx.fillText("Red = urgent / harmful · Green = healthy", 12, 52);
 }
-
 // Day/night lighting: a tint over the world that follows the clock.
 // Keyframes: [hour, red, green, blue, alpha], blended between.
 const lightKeyframes = [
@@ -6119,10 +6095,10 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 600, w: 120, h: 42 };
+  return { x: 100, y: Math.max(70, window.innerHeight - 54), w: 120, h: 42 };
 }
 
-function followRect() { const c = closeBarsRect(); return { x: c.x + c.w + 10, y: c.y, w: 120, h: c.h }; }
+function followRect() { const c = closeBarsRect(); return { x: c.x + c.w + 10, y: c.y, w: Math.min(120, window.innerWidth - c.x - c.w - 20), h: c.h }; }
 function drawFollowButton() {
   const b = followRect();
   ctx.fillStyle = "rgba(200, 160, 0, 0.95)";
