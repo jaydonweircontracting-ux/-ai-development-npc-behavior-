@@ -41,9 +41,64 @@ const WORLD = {
   color: "#2e9e44",
 };
 
+// Social/moral bars, all 1-10, rolled fresh for every NPC
+// (including newborns) with a wide spread: plenty of near-1 and
+// near-10 rolls, not everyone clustered at 5. They NEVER drift
+// on a timer — they only move when things happen (kind or cruel
+// acts, rejection, being cared for, growing up).
+function rollTrait10() {
+  const r = Math.random();
+  if (r < 0.2) return 1 + Math.floor(Math.random() * 2);        // 1-2
+  if (r > 0.8) return 9 + Math.floor(Math.random() * 2);        // 9-10
+  return 1 + Math.floor(Math.random() * 10);                    // 1-10
+}
+function clampBar(v) { return Math.max(1, Math.min(10, v)); }
+// Old saves / spawned NPCs missing the new fields get a fresh
+// roll instead of crashing or showing NaN.
+function ensureTraits(npc) {
+  if (!Number.isFinite(npc.evil)) npc.evil = rollTrait10();
+  if (!Number.isFinite(npc.annoying)) npc.annoying = rollTrait10();
+  if (!Number.isFinite(npc.love)) npc.love = rollTrait10();
+  if (!Number.isFinite(npc.chatty)) npc.chatty = rollTrait10();
+  npc.evil = clampBar(npc.evil);
+  npc.annoying = clampBar(npc.annoying);
+  npc.love = clampBar(npc.love);
+  return npc;
+}
+// A kind act softens the doer and warms the receiver.
+function kindAct(npc, other, strength = 1) {
+  ensureTraits(npc);
+  npc.evil = clampBar(npc.evil - 0.3 * strength);
+  npc.love = clampBar(npc.love + 0.3 * strength);
+  npc.annoying = clampBar(npc.annoying - 0.1 * strength);
+  if (other && other !== npc) {
+    ensureTraits(other);
+    other.love = clampBar(other.love + 0.12 * strength);
+    other.evil = clampBar(other.evil - 0.04 * strength);
+    other.annoying = clampBar(other.annoying - 0.06 * strength);
+    other.feeling = Math.min(10, other.feeling + 0.4 * strength);
+    other.fear = Math.max(1, other.fear - 0.2 * strength);
+  }
+}
+// A cruel act hardens the doer and hurts/scares the victim.
+function cruelAct(npc, other, strength = 1) {
+  ensureTraits(npc);
+  npc.evil = clampBar(npc.evil + 0.4 * strength);
+  npc.love = clampBar(npc.love - 0.3 * strength);
+  npc.annoying = clampBar(npc.annoying + 0.1 * strength);
+  if (other && other !== npc) {
+    ensureTraits(other);
+    other.feeling = Math.max(1, other.feeling - 0.6 * strength);
+    other.fear = Math.min(10, other.fear + 0.5 * strength);
+    other.love = clampBar(other.love - 0.08 * strength);
+    other.annoying = clampBar(other.annoying + 0.08 * strength);
+  }
+}
+
 // Every NPC gets the full system: all bars, brain, memories,
 // discoveries, relationships. Age and colour set at spawn.
 function makeNpc(id, x, y, ageYears, gender) {
+  const evilRoll = rollTrait10();   // 1 = loving angel, 10 = super evil
   return { id, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
@@ -67,6 +122,18 @@ function makeNpc(id, x, y, ageYears, gender) {
     // others upset them. Feeling is their current mood, 1-10.
     personality: 1 + Math.floor(Math.random() * 10),
     feeling: 5,
+    // Evilness 1-10 (1 loving angel, 10 super evil), Annoyingness
+    // 1-10 (1 cool/easy to be around, 10 born really annoying),
+    // Love 1-10 (how loving/nice they generally are — separate
+    // from any relationship/friendship/spousal bar). Love is only
+    // weakly tied to evilness: low-evil does not automatically
+    // mean loving, and a loving person can still do evil things.
+    evil: evilRoll,
+    annoying: rollTrait10(),
+    love: clampBar(Math.round(rollTrait10() * 0.75 + (11 - evilRoll) * 0.25 +
+                              (Math.random() - 0.5))),
+    chatty: rollTrait10(),
+    empathy: 10, anger: 1, safety: 10,
     sight: 1 + Math.floor(Math.random() * 10),   // eyesight 1-10
     energy: 10, maxEnergy: 10, energyCap: 10,
     bathroom: 0,   // 0 empty, 10 instant relief
@@ -114,8 +181,7 @@ for (let i = 1; i < npcs.length; i++) {
 npcs[0].memories.push({ day: 1, text: `A small crying thing is near. What is it?` });
 let selectedNpc = npcs[0];
 for (const npc of npcs) {
-  npc.chatty = 1 + Math.floor(Math.random() * 10);
-  npc.evil = 1 + Math.floor(Math.random() * 10);   // 1 angel, 10 super evil
+  ensureTraits(npc);
   npc.feeling = Math.max(1, Math.min(10, 3 + npc.personality * 0.5));
   npc.dialogueStyle = npc.personality <= 3 ? "grumpy"
                     : npc.personality <= 6 ? "plain" : "cheerful";
@@ -434,6 +500,18 @@ function conversationLines(a, b, relAB) {
                                ["Remember when we first met?", "Oonga boonga days 😄"]);
   if (relAB <= 3) topics.push(["You took more than your share", "I worked for it"],
                                ["We need to talk about yesterday", "Not now"]);
+  // Moral/social bars flavour the talk itself.
+  ensureTraits(a); ensureTraits(b);
+  if (a.evil >= 8) topics.push(["Everything here should be mine", "You scare me sometimes"],
+                               ["Weak ones don't last out here", "Don't talk like that"]);
+  if (a.evil <= 2) topics.push(["Nobody goes hungry while I have food", "You're a good soul"]);
+  if (a.love >= 8) topics.push(["I care about you. Truly", "I know. Thank you"],
+                               ["Come here, you look tired", "You always notice"]);
+  if (a.love <= 2) topics.push(["Don't expect me to care", "Cold as ever"]);
+  if (a.annoying >= 8) topics.push(["Hey. Hey. Hey. Listen. Hey", "I heard you the first time"],
+                                   ["And another thing, and another thing", "Please. Stop"]);
+  if (b.annoying >= 8) topics.push(["Can you just... be quiet a bit?", "Nope! Anyway, as I was saying"]);
+  if (b.evil >= 8) topics.push(["Why do I feel unsafe near you?", "Good. Remember that feeling"]);
   topics.push(["What do you think is beyond the river?", "One day we'll find out"]);
   // Only talk about what they know: no bread/wheat/fire/hut
   // talk before those discoveries exist.
@@ -576,6 +654,9 @@ function advanceTime(minutes) {
     // Hungry, thirsty, cold or hurt drags it down; relaxing,
     // warming by the fire and sleeping lift it.
     let moodTarget = 3 + npc.personality * 0.5;
+    ensureTraits(npc);
+    moodTarget += (npc.love - 5) * 0.08 - (npc.annoying - 5) * 0.05 -
+                  (npc.evil - 5) * 0.04;   // loving people sit happier
     if (npc.hunger < 4) moodTarget -= 2;
     if (npc.water < 4) moodTarget -= 2;
     if (npc.warmth < 4) moodTarget -= 2;
@@ -664,6 +745,15 @@ function advanceTime(minutes) {
       const partner = npcs.find(o => o.id === npc.partnerId);
       const baby = makeNpc(Math.max(...npcs.map(o => o.id)) + 1,
                            npc.x + 0.03, npc.y, 1);
+      // Born with their own rolls, weakly pulled toward the
+      // parents: evil/annoying/loving parents tend to raise
+      // kids a bit that way, but every baby is their own person.
+      ensureTraits(npc); if (partner) ensureTraits(partner);
+      for (const key of ["evil", "annoying", "love"]) {
+        const parentAvg = partner ? (npc[key] + partner[key]) / 2 : npc[key];
+        baby[key] = clampBar(Math.round(baby[key] * 0.6 + parentAvg * 0.4 +
+                                        (Math.random() * 2 - 1)));
+      }
       baby.parentId = npc.id;
       baby.secondParentId = partner ? partner.id : null;
       baby.relationships[npc.id] = { name: npc.name, value: 10, family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
@@ -697,6 +787,20 @@ function advanceTime(minutes) {
       }
     }
     npc.ageDays = (npc.ageDays || 0) + minutes / 1440;
+    ensureTraits(npc);   // missing fields (old saves/spawns) roll fresh
+    // Growing up is an event: annoyingness shifts at stage
+    // changes (teens often get worse, adults often settle),
+    // nudged by how loving/evil life has made them so far.
+    const stageNow = ageStage(npc);
+    if (npc.lastStage && npc.lastStage !== stageNow) {
+      let shift = (Math.random() - 0.5) * 1.2;
+      if (stageNow === "Teen") shift += 0.6;
+      if (stageNow === "Adult") shift -= 0.6;
+      shift += (npc.evil - npc.love) * 0.05;
+      npc.annoying = clampBar(npc.annoying + shift);
+      remember(npc, `Grew into a ${stageNow.toLowerCase()}`);
+    }
+    npc.lastStage = stageNow;
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
     // and fluctuates on its own like a living brain.
@@ -737,7 +841,9 @@ function advanceTime(minutes) {
     const angerTarget = Math.max(1, Math.min(10,
       (11 - npc.personality) * 0.4 + (npc.hunger <= 3 ? 2 : 0) +
       (npc.water <= 3 ? 2 : 0) + (npc.warmth <= 3 ? 1.5 : 0) +
-      (npc.feeling <= 3 ? 2 : 0) + (npc.fear >= 8 ? 1 : 0)));
+      (npc.feeling <= 3 ? 2 : 0) + (npc.fear >= 8 ? 1 : 0) +
+      (npc.evil - 5) * 0.18 + (npc.annoying - 5) * 0.1 -
+      (npc.love - 5) * 0.15));   // evil simmers, love cools
     npc.anger = Math.max(1, Math.min(10, (npc.anger ?? 1) +
       (angerTarget - (npc.anger ?? 1)) * minutes / 60));
     // Neural connections: empathy drives care, chat drives
@@ -851,6 +957,9 @@ function advanceTime(minutes) {
         parent.griefUntil = gameMinutes + 30 * 1440;
         parent.lostChild = npc.name;
         parent.empathy = Math.max(0, (parent.empathy ?? 10) - 3);
+        ensureTraits(parent);
+        parent.love = clampBar(parent.love + 0.5);   // loss deepens love
+        parent.annoying = clampBar(parent.annoying + 0.3);
         parent.learnDrive = (parent.learnDrive || 0) + 1;   // loss drives learning
         parent.intelligence = Math.min(1000, parent.intelligence + 60);
         remember(parent, `${npc.name} died. I failed my child`);
@@ -872,18 +981,32 @@ function advanceTime(minutes) {
   for (const npc of npcs) {
     if (npc.dead || npcAge(npc) < 13 || npc.hunger > 1) continue;
     if (npc.inventory.bread + npc.inventory.mushroom > 0) continue;
-    if (Math.random() > 0.002) continue;
+    ensureTraits(npc);
+    // Desperation pushes, but evil decides: a loving angel
+    // starves before attacking; a super-evil one barely hesitates.
+    const attackChance = 0.002 * Math.max(0.05,
+      1 + (npc.evil - 5) * 0.45 - (npc.love - 5) * 0.3 +
+      ((npc.anger ?? 1) >= 8 ? 0.8 : 0));
+    if (Math.random() > attackChance) continue;
     const victim = npcs.find(o => o !== npc && !o.dead &&
       npc.childId !== o.id &&   // never their own baby
       Math.hypot(o.x - npc.x, o.y - npc.y) < 0.12);
     if (!victim) continue;
     victim.health = Math.max(0, victim.health - 3);
     npc.empathy = Math.max(0, (npc.empathy ?? 10) - 2);
-    npc.evil = Math.min(10, (npc.evil ?? 5) + 1);
+    cruelAct(npc, victim, 2);   // evil up, love down, victim scared
+    if (npc.relationships[victim.id])
+      npc.relationships[victim.id].value =
+        Math.max(1, npc.relationships[victim.id].value - 2);
+    if (victim.relationships[npc.id])
+      victim.relationships[npc.id].value =
+        Math.max(1, victim.relationships[npc.id].value - 3);
+    remember(victim, `${npc.name} attacked me while starving`);
     think(npc, "😠 Survival first...", true);
     remember(npc, `Attacked ${victim.name} while starving`);
     if (victim.health <= 0) {
       victim.dead = true;
+      cruelAct(npc, null, 2);   // killing marks them further
       npc.hunger = Math.min(10, npc.hunger + 6);
       remember(npc, `Ate to survive. Empathy fading`);
     }
@@ -937,9 +1060,16 @@ function advanceTime(minutes) {
         if (!a.inspectedPeople[b.id]) {
           a.inspectedPeople[b.id] = true;
           // Completely random first impression: sometimes they
-          // don't like each other, get scared, attack.
+          // don't like each other, get scared, attack. Evil and
+          // annoying strangers read as dangerous; loving ones
+          // read as safe — but the dice still decide.
+          ensureTraits(a); ensureTraits(b);
+          const hostileChance = Math.max(0.03, Math.min(0.45,
+            0.15 + (a.evil - 5) * 0.02 + (b.evil - 5) * 0.025 +
+            (b.annoying - 5) * 0.01 - (a.love - 5) * 0.012 -
+            (b.love - 5) * 0.012));
           const impression = Math.random();
-          if (impression < 0.15) {
+          if (impression < hostileChance) {
             a.fear = Math.min(10, a.fear + 3);
             a.anger = Math.min(10, (a.anger ?? 1) + 4);
             think(a, "😨😠 Stay back!");
@@ -959,12 +1089,20 @@ function advanceTime(minutes) {
         continue;
       }
       const compatibility = 10 - Math.abs(a.personality - b.personality);
+      ensureTraits(a); ensureTraits(b);
       // First talk adds them to each other's friend list with a
-      // relationship bar 1-10 that moves with every talk.
+      // relationship bar 1-10 that moves with every talk. How it
+      // moves is personal: loving/cool people gain friends fast,
+      // evil/annoying people bleed relationship even when their
+      // personalities match — that's how enemies form.
       for (const [me, other] of [[a, b], [b, a]]) {
         if (!me.relationships[other.id]) {
           me.relationships[other.id] = {
-            name: other.name, value: 5, family: false,
+            name: other.name,
+            value: clampBar(5 + (other.love >= 8 ? 1 : 0) -
+                            (other.evil >= 8 ? 1 : 0) -
+                            (other.annoying >= 9 ? 1 : 0)),
+            family: false,
             metDay: Math.floor(gameMinutes / 1440) + 1,
           };
           remember(me, `Met ${other.name}`);
@@ -975,8 +1113,12 @@ function advanceTime(minutes) {
           }
         }
         const rel = me.relationships[other.id];
-        if (compatibility >= 7) rel.value = Math.min(10, rel.value + 0.5);
-        else if (compatibility <= 3) rel.value = Math.max(1, rel.value - 1);
+        let delta = compatibility >= 7 ? 0.5 : compatibility <= 3 ? -1 : 0.1;
+        delta += (me.love - 5) * 0.05 + (other.love - 5) * 0.07;
+        delta -= (me.evil - 5) * 0.06 + (other.evil - 5) * 0.08;
+        delta -= (other.annoying - 5) * 0.11 + (me.annoying - 5) * 0.03;
+        if (rel.family) delta = Math.max(delta, -0.2);   // family forgives
+        rel.value = clampBar(rel.value + Math.max(-1.4, Math.min(1, delta)));
       }
       if (compatibility >= 7) {
         a.feeling = Math.min(10, a.feeling + 0.5);
@@ -990,6 +1132,88 @@ function advanceTime(minutes) {
       // A grumpy personality upsets the other one extra.
       if (a.personality <= 3) b.feeling = Math.max(1, b.feeling - 0.5);
       if (b.personality <= 3) a.feeling = Math.max(1, a.feeling - 0.5);
+      // Evil scares, love warms, annoying wears people down.
+      // Rejection makes the annoying one more annoying and
+      // miserable; being liked settles them. All event-driven.
+      for (const [me, other] of [[a, b], [b, a]]) {
+        if (me.evil >= 8) {
+          other.fear = Math.min(10, other.fear + 0.5);
+          other.feeling = Math.max(1, other.feeling - 0.3);
+        } else if (me.evil <= 2 || me.love >= 8) {
+          other.feeling = Math.min(10, other.feeling + 0.3);
+          other.fear = Math.max(1, other.fear - 0.2);
+        }
+        if (me.annoying >= 8 && npcAge(me) >= 4) {
+          other.feeling = Math.max(1, other.feeling - 0.5);
+          other.upsetTimer = 3;
+          // They interrupt, repeat themselves and follow people.
+          if (Math.random() < 0.5) {
+            me.state = "approaching";
+            me.approachTarget = other;
+          }
+          // Being brushed off stings and makes it worse.
+          me.annoying = clampBar(me.annoying + 0.12);
+          me.feeling = Math.max(1, me.feeling - 0.3);
+          if (Math.random() < 0.4)
+            remember(me, `${other.name} got annoyed with me`);
+        } else if (me.annoying <= 3) {
+          other.feeling = Math.min(10, other.feeling + 0.2);   // cool company
+        }
+      }
+      // A good talk is a kind event for both: evil softens a
+      // hair, love grows, annoying settles. A bad one hardens.
+      const relNow = a.relationships[b.id] ? a.relationships[b.id].value : 5;
+      if (compatibility >= 7 || relNow >= 7) {
+        kindAct(a, b, 0.35); kindAct(b, a, 0.35);
+      } else if (compatibility <= 3 || relNow <= 2) {
+        a.annoying = clampBar(a.annoying + 0.08);
+        b.annoying = clampBar(b.annoying + 0.08);
+        a.love = clampBar(a.love - 0.05);
+        b.love = clampBar(b.love - 0.05);
+      }
+      // Sharing vs stealing vs refusing, when one is hungry and
+      // the other has food: love shares, evil takes or refuses.
+      for (const [me, other] of [[a, b], [b, a]]) {
+        if (npcAge(me) < 4 || npcAge(other) < 4) continue;
+        const myFood = me.inventory.bread > 0 ? "bread" :
+                       me.inventory.mushroom > 0 ? "mushroom" : null;
+        const theirFood = other.inventory.bread > 0 ? "bread" :
+                          other.inventory.mushroom > 0 ? "mushroom" : null;
+        if (other.hunger <= 4 && myFood) {
+          const shareChance = Math.max(0.02, Math.min(0.95,
+            0.35 + (me.love - 5) * 0.09 - (me.evil - 5) * 0.08 +
+            (relNow - 5) * 0.04));
+          if (Math.random() < shareChance) {
+            me.inventory[myFood] -= 1;
+            other.inventory[myFood] += 1;
+            kindAct(me, other, 1);
+            if (me.relationships[other.id])
+              me.relationships[other.id].value =
+                clampBar(me.relationships[other.id].value + 0.5);
+            if (other.relationships[me.id])
+              other.relationships[me.id].value =
+                clampBar(other.relationships[me.id].value + 0.8);
+            think(me, `Here, take my ${myFood}. Eat`, true);
+            remember(me, `Shared ${myFood} with ${other.name}`);
+            remember(other, `${me.name} shared food with me`);
+          } else if (me.evil >= 7) {
+            cruelAct(me, other, 0.5);   // refusing a hungry friend
+            think(me, "Mine. Get your own", true);
+            remember(other, `${me.name} refused to share food`);
+          }
+        } else if (me.hunger <= 5 && theirFood && me.evil >= 8 &&
+                   Math.random() < (me.evil - 7) * 0.1) {
+          other.inventory[theirFood] -= 1;
+          me.inventory[theirFood] += 1;
+          cruelAct(me, other, 1.2);   // stealing
+          if (other.relationships[me.id])
+            other.relationships[me.id].value =
+              Math.max(1, other.relationships[me.id].value - 1.5);
+          think(other, "Hey! That was mine! 😠", true);
+          remember(me, `Stole ${theirFood} from ${other.name}`);
+          remember(other, `${me.name} stole my ${theirFood}`);
+        }
+      }
       // They actually talk: lines shaped by compatibility and
       // their relationship, so friendships and feuds form.
       const relAB = a.relationships[b.id] ? a.relationships[b.id].value : 5;
@@ -1059,6 +1283,7 @@ function advanceTime(minutes) {
           const key = unknown[Math.floor(Math.random() * unknown.length)];
           learner.discoveries.push(key);
           learner.intelligence = Math.min(1000, learner.intelligence + 10);
+          kindAct(teacher, learner, 0.5);   // teaching is kindness
           remember(learner, `${teacher.name} taught me about ${key}`);
           think(learner, `Thanks for teaching me, ${teacher.name}`, true);
         }
@@ -1069,7 +1294,15 @@ function advanceTime(minutes) {
       // hate each other, playing and working together when close,
       // partnership and family when love grows.
       const bothAdults = npcAge(a) >= 18 && npcAge(b) >= 18;
-      if ((relAB <= 2 || (a.anger ?? 1) >= 8 || (b.anger ?? 1) >= 8) && bothAdults && Math.random() < 0.25) {
+      // Hostility is rolled from who they are: evil + angry +
+      // annoying pushes toward shoving/fighting/leaving; love
+      // pulls back toward making peace instead.
+      const hostility = Math.max(0.02, Math.min(0.9,
+        0.18 + (a.evil - 5) * 0.05 + (b.evil - 5) * 0.05 +
+        (a.annoying - 5) * 0.025 + (b.annoying - 5) * 0.025 -
+        (a.love - 5) * 0.04 - (b.love - 5) * 0.04 +
+        (((a.anger ?? 1) >= 8 || (b.anger ?? 1) >= 8) ? 0.2 : 0)));
+      if ((relAB <= 2 || (a.anger ?? 1) >= 8 || (b.anger ?? 1) >= 8) && bothAdults && Math.random() < Math.min(0.6, 0.25 * hostility / 0.18)) {
         const leaver = Math.random() < 0.5 ? a : b;
         leaver.homeX = Math.max(0.1, Math.min(9.9, leaver.homeX + (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random())));
         leaver.homeY = Math.max(0.1, Math.min(0.6, leaver.homeY + (Math.random() - 0.5) * 0.3));
@@ -1077,20 +1310,44 @@ function advanceTime(minutes) {
         think(leaver, "😠 I'm leaving. Starting again elsewhere", true);
         remember(leaver, `Left. New home, new fire, new hut`);
         leaver.state = "returning";
-      } else if (relAB <= 2 && bothAdults && Math.random() < 0.4) {
+      } else if (relAB <= 3 && bothAdults && Math.random() < hostility) {
+        // The more evil/angry one is the aggressor; defending
+        // yourself barely marks you, starting it does.
+        const aggressor = (a.evil + (a.anger ?? 1)) >= (b.evil + (b.anger ?? 1)) ? a : b;
+        const defender = aggressor === a ? b : a;
         a.health = Math.max(1, a.health - 1);
         b.health = Math.max(1, b.health - 1);
         a.fear = Math.min(10, a.fear + 1);
         b.fear = Math.min(10, b.fear + 1);
         a.feeling = Math.max(1, a.feeling - 1);
         b.feeling = Math.max(1, b.feeling - 1);
-        think(a, "Back off! 😠", true);
-        setTimeout(() => think(b, "You back off! 😠", true), 1000);
-        remember(a, `Fought with ${b.name}`);
-        remember(b, `Fought with ${a.name}`);
+        cruelAct(aggressor, defender, 1);
+        defender.evil = clampBar(defender.evil + 0.1);
+        defender.love = clampBar(defender.love - 0.1);
+        if (a.relationships[b.id]) a.relationships[b.id].value =
+          Math.max(1, a.relationships[b.id].value - 0.5);
+        if (b.relationships[a.id]) b.relationships[a.id].value =
+          Math.max(1, b.relationships[a.id].value - 0.5);
+        think(aggressor, aggressor.evil >= 8 ? "I'll hurt you! 😠" : "Back off! 😠", true);
+        setTimeout(() => think(defender, "You back off! 😠", true), 1000);
+        remember(aggressor, `Attacked ${defender.name}`);
+        remember(defender, `${aggressor.name} attacked me`);
+      } else if (relAB <= 3 && bothAdults && (a.love >= 7 || b.love >= 7) &&
+                 Math.random() < 0.4) {
+        // Making peace instead of fighting: love at work.
+        kindAct(a, b, 0.7); kindAct(b, a, 0.7);
+        if (a.relationships[b.id]) a.relationships[b.id].value =
+          clampBar(a.relationships[b.id].value + 0.5);
+        if (b.relationships[a.id]) b.relationships[a.id].value =
+          clampBar(b.relationships[a.id].value + 0.5);
+        think(a, "Sorry. No more fighting", true);
+        setTimeout(() => think(b, "Okay. Peace", true), 1000);
+        remember(a, `Made peace with ${b.name}`);
+        remember(b, `Made peace with ${a.name}`);
       } else if (relAB >= 7 && Math.random() < 0.4) {
         a.feeling = Math.min(10, a.feeling + 0.5);
         b.feeling = Math.min(10, b.feeling + 0.5);
+        kindAct(a, b, 0.5); kindAct(b, a, 0.5);   // playing/working together
         think(a, Math.random() < 0.5 ? "Let's work together" : "Race you! 😄", true);
         setTimeout(() => think(b, "You're on! 😄", true), 1000);
       }
@@ -1100,13 +1357,18 @@ function advanceTime(minutes) {
         b.partnerId = a.id;
         a.relationships[b.id].family = true;
         b.relationships[a.id].family = true;
+        kindAct(a, b, 1); kindAct(b, a, 1);   // love grows love
         remember(a, `${b.name} and I are partners now ❤️`);
         remember(b, `${a.name} and I are partners now ❤️`);
         think(a, `I love you, ${b.name} ❤️`, true);
         setTimeout(() => think(b, `I love you too ❤️`, true), 1200);
       }
-      a.talkCooldown = (a.language < 20 ? 4 : 90) * (11 - (a.chatty ?? 5)) / 5;
-      b.talkCooldown = (b.language < 20 ? 4 : 90) * (11 - (b.chatty ?? 5)) / 5;
+      // Annoying people come back sooner; their listeners need
+      // a longer break before talking to anyone again.
+      a.talkCooldown = (a.language < 20 ? 4 : 90) * (11 - (a.chatty ?? 5)) / 5 *
+        (a.annoying >= 8 ? 0.5 : 1) * (b.annoying >= 8 ? 1.6 : 1);
+      b.talkCooldown = (b.language < 20 ? 4 : 90) * (11 - (b.chatty ?? 5)) / 5 *
+        (b.annoying >= 8 ? 0.5 : 1) * (a.annoying >= 8 ? 1.6 : 1);
     }
   }
 }
@@ -1306,25 +1568,27 @@ function drawBar(y, value, max, color, label) {
 }
 
 function drawBars() {
-  const npc = selectedNpc;
-  drawBar(12, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
-  drawBar(40, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
-  drawBar(68, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
-  drawBar(96, npc.warmth, npc.maxWarmth, "#ff6fa5", "Warmth"); // warmth, pink
-  drawBar(124, npc.feeling, 10, "#b565d8", "Feeling");         // mood 1-10, purple
-  drawBar(152, npc.intelligence, 1000, "#f2c531", "Intelligence"); // 1-1000, gold
-  drawBar(180, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
-  drawBar(208, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
-  drawBar(236, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
-  drawBar(264, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
-  drawBar(292, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
-  drawBar(320, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
-  drawBar(348, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
-  drawBar(376, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
-  drawBar(404, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
-  drawBar(432, npc.chatty ?? 5, 10, "#81c784", "Chat");
-  drawBar(460, npc.anger ?? 1, 10, "#e53935", "Anger");
-  drawBar(488, npc.evil ?? 5, 10, "#212121", "Evil");
+  const npc = ensureTraits(selectedNpc);
+  drawBar(10, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
+  drawBar(35, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
+  drawBar(60, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
+  drawBar(85, npc.warmth, npc.maxWarmth, "#ff6fa5", "Warmth"); // warmth, pink
+  drawBar(110, npc.feeling, 10, "#b565d8", "Feeling");         // mood 1-10, purple
+  drawBar(135, npc.intelligence, 1000, "#f2c531", "Intelligence"); // 1-1000, gold
+  drawBar(160, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
+  drawBar(185, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
+  drawBar(210, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
+  drawBar(235, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
+  drawBar(260, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
+  drawBar(285, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
+  drawBar(310, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
+  drawBar(335, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
+  drawBar(360, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
+  drawBar(385, npc.chatty ?? 5, 10, "#81c784", "Chat");
+  drawBar(410, npc.anger ?? 1, 10, "#e53935", "Anger");
+  drawBar(435, npc.evil, 10, "#b71c1c", "Evilness");   // 1 angel, 10 super evil
+  drawBar(460, npc.annoying, 10, "#cddc39", "Annoying"); // 1 cool, 10 really annoying
+  drawBar(485, npc.love, 10, "#e91e63", "Love");         // niceness, not relationship
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -1336,13 +1600,13 @@ function drawBars() {
     `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
     `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
     (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
-    12, 384);
+    12, 525);
   ctx.fillText(
     `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
     `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
-    12, 404);
-  ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 424);
-  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 444);
+    12, 545);
+  ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 565);
+  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 585);
   ctx.shadowBlur = 0;
 }
 
@@ -1862,12 +2126,30 @@ function updateNpc(npc, dt, w, h) {
     startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
   }
   else if (!critical && !["toCare","caring","toFetchFood","fetchingFood","toFetchWater","fetchingWater"].includes(npc.state) &&
+           gameMinutes >= (npc.careRefuseUntil || 0) &&
            npcs.some(o => o !== npc && npcAge(o) < 2 &&
                           (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id) ? 7 : 5) ||
                            o.water <= 5 || o.bathroom >= 7 || o.crying))) {
-    // Take care of the infant: feed, water, clean.
-    npc.state = "toCare";
-    think(npc, "My baby is crying!");
+    // Take care of the infant: feed, water, clean. But a
+    // super-evil or loveless adult sometimes refuses — more
+    // often for someone else's baby than their own — and
+    // neglecting a crying baby marks them.
+    ensureTraits(npc);
+    const needyBaby = npcs.find(o => o !== npc && npcAge(o) < 2);
+    const ownBaby = needyBaby && (needyBaby.parentId === npc.id ||
+                                  needyBaby.secondParentId === npc.id);
+    const refuseChance = Math.max(0,
+      (npc.evil - 6) * 0.12 + (3 - npc.love) * 0.06 -
+      (ownBaby ? 0.25 : 0) + (npc.feeling <= 3 ? 0.08 : 0));
+    if (Math.random() < refuseChance) {
+      npc.careRefuseUntil = gameMinutes + 60;
+      cruelAct(npc, needyBaby, 0.7);
+      think(npc, "Not my problem. Let it cry", true);
+      remember(npc, `Ignored crying baby ${needyBaby ? needyBaby.name : ""}`);
+    } else {
+      npc.state = "toCare";
+      think(npc, "My baby is crying!");
+    }
   }
   else if (!critical && npc.handsDirty && npc.state !== "toWash" && npc.state !== "washing") {
     // Dirty hands after removing poop: go wash at the river
@@ -2183,6 +2465,7 @@ function updateNpc(npc, dt, w, h) {
         npc.bathroom = Math.min(10, npc.bathroom + 0.5);
         think(npc, changedDiaper ? "All changed. Need to wash my hands" :
                    "There there, you're okay", true);
+        kindAct(npc, baby, 0.8);   // caring softens, baby feels loved
         remember(npc, `Took care of ${baby.name}`);
       }
       npc.state = "returning";
@@ -3213,6 +3496,9 @@ function workRate(npc) {
   if (npc.fear >= 8) rate *= 0.85;
   if (npc.energy <= 1) rate *= 0.7;
   else if (npc.energy <= 3) rate *= 0.85;
+  ensureTraits(npc);
+  if (npc.annoying >= 8) rate *= 0.95;   // distracts even themselves
+  if (npc.love >= 8) rate *= 1.03;       // works for the family
   return Math.max(0.15, rate);
 }
 
@@ -3426,6 +3712,15 @@ function thoughtFor(npc, state) {
   if (npc.personality <= 3 && Math.random() < 0.4) text += ". Ugh.";
   else if (npc.personality >= 8 && Math.random() < 0.4) text += "!";
   if (npc.fear >= 8 && Math.random() < 0.3) text += " ...scary.";
+  ensureTraits(npc);
+  if (npc.evil >= 8 && Math.random() < 0.25)
+    text = ["Mine. All mine", "They're in my way", "Weak. Pathetic",
+            "I could just take it"][Math.floor(Math.random() * 4)];
+  else if (npc.love >= 8 && Math.random() < 0.25)
+    text = ["Hope everyone's okay", "I love these people",
+            "Together we survive"][Math.floor(Math.random() * 3)];
+  else if (npc.annoying >= 8 && Math.random() < 0.2)
+    text = "Hey. Hey. Hey. Listen to me";
   return text;
 }
 
@@ -3611,7 +3906,7 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: 464, w: 120, h: 42 };
+  return { x: 100, y: 600, w: 120, h: 42 };
 }
 
 function followRect() { const c = closeBarsRect(); return { x: c.x + c.w + 10, y: c.y, w: 120, h: c.h }; }
@@ -3675,7 +3970,10 @@ function drawMemoriesPanel(w, h) {
   ctx.font = "13px system-ui, sans-serif";
   const trait = v => v > 0.75 ? "very" : v > 0.5 ? "quite" : v > 0.25 ? "a bit" : "not";
   ctx.fillText(`${npc.focus} · ${trait(npc.curiosity)} curious · ${trait(npc.caution)} cautious`, x + 16, ly); ly += 18;
-  ctx.fillText(`${trait(npc.cleanliness)} clean · ${trait(npc.ambition)} ambitious · ${trait(npc.laziness)} lazy`, x + 16, ly); ly += 22;
+  ctx.fillText(`${trait(npc.cleanliness)} clean · ${trait(npc.ambition)} ambitious · ${trait(npc.laziness)} lazy`, x + 16, ly); ly += 18;
+  ensureTraits(npc);
+  ctx.fillStyle = "#e91e63";
+  ctx.fillText(`Evilness ${npc.evil.toFixed(1)}/10 · Annoying ${npc.annoying.toFixed(1)}/10 · Love ${npc.love.toFixed(1)}/10`, x + 16, ly); ly += 22;
   ctx.fillStyle = "#9be15d";
   const unlocks = [
     ["Farming 650", npc.knowledge.farmWheat], ["Storing 150", npc.knowledge.storeFood],
@@ -3789,7 +4087,8 @@ window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, ce
                    get outhouse() { return outhouse; },
                    get minutes() { return gameMinutes; },
                    get ffQueue() { return ffQueue; },
-                   darkness, effectiveSight };
+                   darkness, effectiveSight, advanceTime, makeNpc,
+                   kindAct, cruelAct, ensureTraits, rollTrait10 };
 </script>
 </body>
 </html>
