@@ -3496,6 +3496,22 @@ function drawBars() {
   drawBar(441, npc.evil, 10, "#b71c1c", "Evilness");   // 1 angel, 10 super evil
   drawBar(462, npc.annoying, 10, "#cddc39", "Annoying"); // 1 cool, 10 really annoying
   drawBar(483, npc.love, 10, "#e91e63", "Love");         // niceness, not relationship
+  drawBar(504, npc.trust ?? 5, 10, "#4fc3f7", "Trust");
+  drawBar(525, npc.jealousy ?? 5, 10, "#7cb342", "Jealousy");
+  drawBar(546, npc.courage ?? 5, 10, "#ffb300", "Courage");
+  drawBar(567, npc.patience ?? 5, 10, "#a1887f", "Patience");
+  drawBar(588, npc.loneliness ?? 5, 10, "#7986cb", "Lonely");
+  drawBar(609, npc.stress ?? 5, 10, "#ef5350", "Stress");
+  drawBar(630, npc.reputation ?? 5, 10, "#ba68c8", "Reputation");
+  drawBar(651, npc.attraction ?? 5, 10, "#f06292", "Attraction");
+  drawBar(672, npc.pain ?? 5, 10, "#d32f2f", "Pain");
+  drawBar(693, npc.immunity ?? 5, 10, "#66bb6a", "Immunity");
+  drawBar(714, npc.strength ?? 5, 10, "#8d6e63", "Strength");
+  drawBar(735, npc.agility ?? 5, 10, "#26a69a", "Agility");
+  drawBar(756, npc.memoryQ ?? 5, 10, "#5c6bc0", "Memory");
+  drawBar(777, npc.creativity ?? 5, 10, "#ab47bc", "Creativity");
+  drawBar(798, npc.leadership ?? 5, 10, "#ffa726", "Leadership");
+  drawBar(819, npc.loyalty ?? 5, 10, "#42a5f5", "Loyalty");
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
