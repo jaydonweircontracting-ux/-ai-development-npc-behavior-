@@ -5865,7 +5865,7 @@ function draw() {
     if (npc.thought && performance.now() < (npc.thoughtRealUntil || 0) && !npc.dead) {
       ctx.font = "13px system-ui, sans-serif";
       const tw = ctx.measureText(npc.thought).width + 18;
-      const bx = Math.max(6, Math.min(w - tw - 6, x - tw / 2));
+      const bx = x - tw / 2;   // text travels with NPC off screen
       const by = y - npc.radius - 52;
       const learning = npc.thought.startsWith("💡");
       ctx.fillStyle = learning ? "rgba(30,160,60,0.95)" :
