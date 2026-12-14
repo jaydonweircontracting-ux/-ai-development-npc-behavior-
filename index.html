@@ -2570,7 +2570,15 @@ function advanceTime(minutes) {
       // parents: evil/annoying/loving parents tend to raise
       // kids a bit that way, but every baby is their own person.
       ensureTraits(npc); if (partner) ensureTraits(partner);
-      for (const key of ["evil", "annoying", "love"]) {
+      // Genetics: inherit all bars + intelligence, mutation
+      // up or down — humans evolve smarter or worse over time.
+      baby.intelligence = Math.max(1, Math.min(1000, Math.round(
+        ((npc.intelligence + (partner ? partner.intelligence : npc.intelligence)) / 2) *
+        (0.85 + Math.random() * 0.4))));
+      for (const key of ["evil","annoying","love","chatty","hearing","trust",
+        "courage","patience","creativity","strength","agility","immunity",
+        "memoryQ","leadership","loyalty","pride","greed","wrath","envy",
+        "lust","gluttony","sloth","personality"]) {
         const parentAvg = partner ? (npc[key] + partner[key]) / 2 : npc[key];
         baby[key] = clampBar(Math.round(baby[key] * 0.6 + parentAvg * 0.4 +
                                         (Math.random() * 2 - 1)));
