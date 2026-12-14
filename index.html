@@ -2743,6 +2743,12 @@ function advanceTime(minutes) {
     // memory, gut, selection, cultural evolution, water/soil.
     if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
     if (npc.hunger >= 8 && npc.water >= 8) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
+    // Teaching: near a better speaker, language grows faster.
+    const teacher = npcs.find(o => o !== npc && !o.dead &&
+      o.language > npc.language + 10 &&
+      Math.hypot(o.x - npc.x, o.y - npc.y) < 0.09);
+    if (teacher && npcAge(npc) >= 2)
+      npc.language = Math.min(100, npc.language + minutes / 600);
     // Consciousness: self-awareness grows with language/memory.
     npc.consciousness = Math.min(10, (npc.language / 10) +
       (npc.memories.length / 10) + (npc.intelligence / 200));
