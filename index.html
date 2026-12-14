@@ -4429,7 +4429,7 @@ function updateNpc(npc, dt, w, h) {
     const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
     if (!baby) {
       npc.state = "returning";
-    } else if (baby.water <= 3 && !npc.carryingWater && npc.fear < 9) {
+    } else if (baby.water <= 5 && !npc.carryingWater) {
       npc.state = "toFetchWater";
       think(npc, `My baby needs water NOW`);
     } else if (baby.hunger <= 7 && !npc.carryingFood &&
@@ -4452,7 +4452,7 @@ function updateNpc(npc, dt, w, h) {
         npc.state = "caring";
         npc.drinkTimer = 3;
       }
-    } else if (baby.water <= 5 && !npc.carryingWater && npc.fear < 9) {
+    } else if (baby.water <= 6 && !npc.carryingWater) {
       // Water is easy: the river is right there, anyone can cup
       // their hands. Discover it by doing it.
       npc.state = "toFetchWater";
@@ -4490,7 +4490,7 @@ function updateNpc(npc, dt, w, h) {
           sayTo(npc, baby, ["There you go, eat up little one", "Eat up, little one", "Food for you, baby"], "care");
           { const bl = pickFreshLine(baby, npc, ["Goo goo!", "Gaga!", "Ba ba!", "Da da!", "Ma ma!"]); recordSpoken(baby, npc, bl, "babytalk"); think(baby, bl, true); }
         }
-        if (baby.water <= 5 && !npc.carryingWater && npc.fear < 9) {
+        if (baby.water <= 6 && !npc.carryingWater) {
           npc.state = "toFetchWater";
           think(npc, `Still thirsty. More water, little one`);
           return;
