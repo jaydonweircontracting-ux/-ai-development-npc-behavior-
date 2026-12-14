@@ -3390,8 +3390,8 @@ canvas.addEventListener("pointerdown", (e) => {
   // tapping the selected one again hides them.
   for (const npc of npcs) {
     if (showBars && npc !== selectedNpc) continue;   // close current UI first
-    if (Math.hypot(e.clientX - npc.x * window.innerWidth,
-                   e.clientY - npc.y * window.innerHeight) < 36) {
+    if (Math.hypot(e.clientX - (npc.x * window.innerWidth - camX) * camZoom,
+                   e.clientY - (npc.y * window.innerHeight - camY) * camZoom) < 44) {
       if (selectedNpc === npc && showBars) showBars = false;
       else { selectedNpc = npc; showBars = true; }
       return;
