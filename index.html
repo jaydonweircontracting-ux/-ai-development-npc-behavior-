@@ -1895,9 +1895,9 @@ function dramaTick(npc, minutes) {
     if (!d) continue;
     // Cooling off: faster for loving/empathetic people, slower
     // for the proud and evil. Warmth fades slower than heat.
-    const cool = (0.10 + Math.max(0, npc.love - 5) * 0.015 +
-                  Math.max(0, (npc.empathy ?? 5) - 5) * 0.01 -
-                  Math.max(0, npc.evil - 6) * 0.012) * minutes / 60;
+    const cool = (0.10 + Math.max(0, npc.love - 5) * 0.0025 +
+                  Math.max(0, (npc.empathy ?? 5) - 5) * 0.002 -
+                  Math.max(0, npc.evil - 6) * 0.0022) * minutes / 60;
     d.heat = Math.max(0, d.heat - Math.max(0.02, cool));
     d.warmth = Math.max(0, d.warmth - minutes / 60 * 0.04);
     if (d.heat < 1 && d.unresolved > 0 && Math.random() < minutes / 600)
@@ -2790,7 +2790,7 @@ function advanceTime(minutes) {
     // Small collision: push apart if overlapping.
     for (const o of npcs) if (o !== npc && !o.dead) {
       const dx = npc.x - o.x, dy = npc.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 0.12) { npc.x += dx / d * 0.01; npc.y += dy / d * 0.01; }
+      if (d > 0 && d < 0.06) { npc.x += dx / d * 0.002; npc.y += dy / d * 0.002; }
     }
     // Rain/weather random: wet, cold drain, mood, crops grow.
     if (Math.random() < minutes / 10080) npc.wet = true;
@@ -3013,8 +3013,8 @@ function advanceTime(minutes) {
           ensureTraits(a); ensureTraits(b);
           const hostileChance = Math.max(0.03, Math.min(0.45,
             0.15 + (a.evil - 5) * 0.02 + (b.evil - 5) * 0.025 +
-            (b.annoying - 5) * 0.01 - (a.love - 5) * 0.012 -
-            (b.love - 5) * 0.012));
+            (b.annoying - 5) * 0.002 - (a.love - 5) * 0.0022 -
+            (b.love - 5) * 0.0022));
           const impression = Math.random();
           if (impression < hostileChance) {
             a.fear = Math.min(10, a.fear + 3);
@@ -4344,7 +4344,7 @@ function updateNpc(npc, dt, w, h) {
       // straight into the next job.
       if (npc.thinkTimer > 0) {
         npc.thinkTimer -= dt;
-      } else if (Math.random() < ((10 - smarts(npc)) * 0.006 + npc.laziness * 0.01 +
+      } else if (Math.random() < ((10 - smarts(npc)) * 0.006 + npc.laziness * 0.002 +
                                   Math.max(0, 5 - npc.feeling) * 0.004) * dt &&
                  npc.state !== "wandering") {
         // Distracted: wanders off and relaxes instead of working.
