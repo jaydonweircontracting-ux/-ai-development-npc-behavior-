@@ -4231,7 +4231,7 @@ function updateNpc(npc, dt, w, h) {
     // before doing anything else.
     npc.state = "toWash";
   }
-  else if (npc.bathroom >= 8.5 &&
+  else if (npc.bathroom >= 6 &&
            npc.state !== "toBathroom" && npc.state !== "relieving") {
     // Desperate: bathroom beats everything, even critical needs
     // and sleep, so he releases when needed instead of waiting
@@ -4661,7 +4661,7 @@ function updateNpc(npc, dt, w, h) {
           y * h < riverYAt(x * w, h) - river.width / 2 - 30 &&
           !insideField(x, y, w, h));
         // Desperate: nearest spot wins, no time for far corners.
-        const spot = (npc.bathroom >= 8.5 && valid.length
+        const spot = (npc.bathroom >= 6 && valid.length
           ? valid.sort((a, b) => Math.hypot(a[0] - npc.x, a[1] - npc.y) -
                                  Math.hypot(b[0] - npc.x, b[1] - npc.y))[0]
           : valid[0]) || [npc.homeX - 0.2, npc.homeY];
