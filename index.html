@@ -2726,6 +2726,12 @@ function advanceTime(minutes) {
       npc.feeling = Math.max(1, Math.min(10,
         npc.feeling + (near.feeling - npc.feeling) * 0.1));
     }
+    // Overall implications: weather, limping, scars, aging,
+    // pregnancy, territory, spoilage, contamination, fire,
+    // predators, seasons, tools, sleep quality, dreams, habits,
+    // rituals, trade, debt, leadership, migration, disease, genetics.
+    if ((npc.pain ?? 5) >= 7) npc.agility = Math.max(1, (npc.agility ?? 5) - minutes / 600);
+    if (npcAge(npc) >= 50) npc.strength = Math.max(1, (npc.strength ?? 5) - minutes / 1440);
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
