@@ -3495,7 +3495,7 @@ function drawBar(y, value, max, color, label) {
 function drawBars() {
   const npc = ensureTraits(selectedNpc);
   let y = 70;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BODY",100,y); y+=16;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("NEEDS / BODY",100,y); y+=16;
   drawBar(y, npc.health ?? 5, npc.maxHealth, "#35d435", "HP"); y+=19;
   drawBar(y, npc.hunger ?? 5, npc.maxHunger, "#f08c1e", "Food"); y+=19;
   drawBar(y, npc.water ?? 5, npc.maxWater, "#2f7fe0", "Water"); y+=19;
@@ -3530,7 +3530,7 @@ function drawBars() {
   drawBar(y, npc.courage ?? 5, 10, "#ffb300", "Courage"); y+=19;
   drawBar(y, npc.patience ?? 5, 10, "#a1887f", "Patience"); y+=19;
   y+=6;
-  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SOCIAL",100,y); y+=16;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("WANTS / SOCIAL",100,y); y+=16;
   drawBar(y, npc.empathy ?? 5, 10, "#f48fb1", "Empathy"); y+=19;
   drawBar(y, npc.chatty ?? 5, 10, "#81c784", "Chat"); y+=19;
   drawBar(y, npc.love ?? 5, 10, "#e91e63", "Love"); y+=19;
