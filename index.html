@@ -2411,7 +2411,7 @@ function advanceTime(minutes) {
     const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
-    npc.water = Math.max(0, npc.water - minutes / 120);
+    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 180 : 120));
     if (npc.hunger > 0 && npc.water > 0) {
       npc.starveTimer = 0;
     } else {
@@ -4051,7 +4051,7 @@ function updateNpc(npc, dt, w, h) {
            gameMinutes >= (npc.careRefuseUntil || 0) &&
            npcs.some(o => o !== npc && !o.dead && npcAge(o) < 2 &&
                           (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id || o.caregiverId === npc.id) ? 7 : 5) ||
-                           o.water <= 5 || o.bathroom >= 7 || o.crying))) {
+                           o.water <= 6 || o.bathroom >= 7 || o.crying))) {
     // Take care of the infant: feed, water, clean. But a
     // super-evil or loveless adult sometimes refuses — more
     // often for someone else's baby than their own — and
@@ -4322,6 +4322,9 @@ function updateNpc(npc, dt, w, h) {
     const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
     if (!baby) {
       npc.state = "returning";
+    } else if (baby.water <= 3 && !npc.carryingWater && npc.fear < 9) {
+      npc.state = "toFetchWater";
+      think(npc, `My baby needs water NOW`);
     } else if (baby.hunger <= 7 && !npc.carryingFood &&
                npc.inventory.bread === 0 && npc.inventory.mushroom === 0) {
       // No stored food: go fetch real food first.
@@ -4379,6 +4382,11 @@ function updateNpc(npc, dt, w, h) {
           baby.bathroom = Math.min(10, baby.bathroom + 1.5);
           sayTo(npc, baby, ["There you go, eat up little one", "Eat up, little one", "Food for you, baby"], "care");
           { const bl = pickFreshLine(baby, npc, ["Goo goo!", "Gaga!", "Ba ba!", "Da da!", "Ma ma!"]); recordSpoken(baby, npc, bl, "babytalk"); think(baby, bl, true); }
+        }
+        if (baby.water <= 5 && !npc.carryingWater && npc.fear < 9) {
+          npc.state = "toFetchWater";
+          think(npc, `Still thirsty. More water, little one`);
+          return;
         }
         if (baby.water <= 5 && npc.carryingWater) {
           npc.carryingWater = false;
