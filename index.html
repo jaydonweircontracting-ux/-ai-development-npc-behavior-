@@ -1451,7 +1451,7 @@ const mushrooms = [];
 const berries = [];
 const fiberPlants = [];
 { const r=Math.random; for(let i=0;i<500;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; fiberPlants.push({x,y}); } }
-{ const r=Math.random; for(let i=0;i<600;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; berries.push({x,y,amount:5,max:5,overpicked:0}); } }
+{ const r=Math.random; for(let i=0;i<600;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; berries.push({x,y,amount:6,max:6,overpicked:0}); } }
 {
   const rand = seededRandom(2024 + Math.floor(Math.random()*9999));
   let guard = 0;
