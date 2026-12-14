@@ -2787,11 +2787,6 @@ function advanceTime(minutes) {
     // Hard river clamp: nobody crosses, ever (bridges later).
     if (npc.homeY < river.y) npc.y = Math.min(npc.y, river.y - 0.04);
     else npc.y = Math.max(npc.y, river.y + 0.04);
-    // Small collision: push apart if overlapping.
-    for (const o of npcs) if (o !== npc && !o.dead) {
-      const dx = npc.x - o.x, dy = npc.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 0.06) { npc.x += dx / d * 0.002; npc.y += dy / d * 0.002; }
-    }
     // Rain/weather random: wet, cold drain, mood, crops grow.
     if (Math.random() < minutes / 10080) npc.wet = true;
     // Animals/hunting/fishing/cooking, weather, performance,
