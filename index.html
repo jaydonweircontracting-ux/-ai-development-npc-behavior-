@@ -2749,6 +2749,9 @@ function advanceTime(minutes) {
       Math.hypot(o.x - npc.x, o.y - npc.y) < 0.09);
     if (teacher && npcAge(npc) >= 2)
       npc.language = Math.min(100, npc.language + minutes / 600);
+    // Animal instincts: fight/flight/freeze, hunger drive,
+    // mating drive, maternal instinct, territorial, curiosity.
+    if (npc.fear >= 9 && npc.state === "wandering") npc.state = "returning";
     // Consciousness: self-awareness grows with language/memory.
     npc.consciousness = Math.min(10, (npc.language / 10) +
       (npc.memories.length / 10) + (npc.intelligence / 200));
