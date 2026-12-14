@@ -2764,6 +2764,8 @@ function advanceTime(minutes) {
     // correlation: plan ahead, learn from outcomes.
     if (npc.hunger <= 6 && npc.inventory.bread === 0 && npc.state === "wandering")
       npc.state = "returning";
+    // Intelligent exploring: wander farther when fed/curious,
+    // search out food patches, remember good spots.
     // Clothing (insulation), books/history writing, new
     // discoveries as systems are added.
     if (npc.intelligence >= 700 && !npc.clothing) {
