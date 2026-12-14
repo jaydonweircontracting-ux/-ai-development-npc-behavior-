@@ -2703,10 +2703,16 @@ function advanceTime(minutes) {
     if ((npc.pain ?? 5) >= 8) npc.energy = Math.max(0, npc.energy - minutes / 300);
     if ((npc.courage ?? 5) >= 8) npc.fear = Math.max(1, npc.fear - minutes / 240);
     // Smell: 1 default, rises near poop/stink, hits mood.
-    const nearPoop = poops.some(p => Math.hypot(p.x - npc.x, p.y - npc.y) < 0.1);
+    const nearStink = poops.some(p => Math.hypot(p.x - npc.x, p.y - npc.y) < 0.1);
     npc.smell = Math.max(1, Math.min(10, (npc.smell ?? 1) +
-      ((nearPoop ? 2 : -1) * minutes / 30)));
+      ((nearStink ? 2 : -1) * minutes / 30)));
     if ((npc.smell ?? 1) >= 6) npc.feeling = Math.max(1, npc.feeling - minutes / 240);
+    // Sins wired: wrath->anger, greed->hoard, gluttony->eat,
+    // sloth->energy, envy->jealousy, pride->reputation, lust->attraction.
+    if ((npc.wrath ?? 5) >= 8) npc.anger = Math.min(10, (npc.anger ?? 1) + minutes / 240);
+    if ((npc.envy ?? 5) >= 8) npc.jealousy = Math.min(10, (npc.jealousy ?? 5) + minutes / 300);
+    if ((npc.sloth ?? 5) >= 8) npc.energy = Math.max(0, npc.energy - minutes / 300);
+    if ((npc.gluttony ?? 5) >= 8 && npc.hunger < 8) npc.hunger = Math.max(0, npc.hunger - minutes / 240);
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
