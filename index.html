@@ -3828,7 +3828,7 @@ function urgentNeed(npc) {
 function normalNeed(npc) {
   // Low HP: top up food and water sooner to stay in healing range.
   // Smart NPCs top up early; stupid ones wait until they're worse.
-  let threshold = (smarts(npc) >= 8 ? 6 : smarts(npc) <= 3 ? 6 : NEED_THRESHOLD) + (npc.caution > 0.7 ? 1 : 0);
+  let threshold = (smarts(npc) >= 8 ? 7 : smarts(npc) <= 3 ? 7 : NEED_THRESHOLD) + (npc.caution > 0.7 ? 1 : 0);
   if (npc.health <= 6) threshold = Math.max(threshold, 7);
   const options = [];
   if (npc.water <= threshold) options.push(["water", npc.water]);
