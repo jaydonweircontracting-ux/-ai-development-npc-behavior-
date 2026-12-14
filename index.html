@@ -118,6 +118,507 @@ function cruelAct(npc, other, strength = 1) {
   }
 }
 
+// --- Evil people are dangerous, crazy and rude -----------------------
+// Evilness is not just a number: mid-evil people are snide and
+// selfish, super-evil people (8-10) are genuinely menacing and
+// unpredictable — threats, shoves, stalking, stealing, trampling
+// crops, scaring the baby, laughing at pain, mood swings and
+// talking to themselves, at random times toward random targets.
+// Bounded by cooldowns and by victims fleeing/fighting back, so a
+// super-evil NPC is a threat the others fear and avoid, not an
+// instant game-over. Angels (evil <= 4) never do any of this.
+function relVal(me, other) {
+  return me.relationships && me.relationships[other.id]
+    ? me.relationships[other.id].value : 5;
+}
+function adjustRel(me, other, delta) {
+  if (!me.relationships) me.relationships = {};
+  if (me.relationships[other.id])
+    me.relationships[other.id].value =
+      clampBar(me.relationships[other.id].value + delta);
+}
+function holdGrudge(victim, actor, what) {
+  victim.grudges = victim.grudges || {};
+  victim.grudges[actor.id] = (victim.grudges[actor.id] || 0) + 1;
+  remember(victim, `${actor.name} ${what}. I won't forget`);
+}
+function evilWitnesses(actor, victim, strength) {
+  for (const o of npcs) {
+    if (o === actor || o === victim || o.dead || npcAge(o) < 4) continue;
+    if (Math.hypot(o.x - actor.x, o.y - actor.y) > 0.16) continue;
+    o.fear = Math.min(10, o.fear + 0.4 * strength);
+    o.feeling = Math.max(1, o.feeling - 0.3 * strength);
+    adjustRel(o, actor, -0.4 * strength);
+    if (Math.random() < 0.6)
+      remember(o, `Saw ${actor.name} being cruel to ${victim.name}`);
+  }
+}
+// Victims react from who they are: flee, fight back, or submit.
+function victimReact(victim, actor, strength) {
+  ensureTraits(victim); ensureTraits(actor);
+  victim.upsetTimer = Math.max(victim.upsetTimer || 0, 4);
+  const canFight = npcAge(victim) >= 13 &&
+    (victim.evil >= 7 || (victim.anger ?? 1) >= 8 || victim.personality <= 2);
+  if (canFight && Math.random() < 0.45) {
+    // Fighting back can soften a beaten bully — or enrage them.
+    actor.health = Math.max(1, actor.health - 1);
+    actor.anger = Math.min(10, (actor.anger ?? 1) + 2);
+    actor.fear = Math.min(10, actor.fear + 0.5);
+    sayTo(victim, actor, ["Get off me! 😠", "Try that again! 😠",
+                           "I'm not scared of you! 😠"], "fight");
+    if (actor.health <= 4 && Math.random() < 0.5) {
+      kindAct(actor, victim, 0.6);   // beaten: some of the evil drains
+      actor.evilFixation = null;
+      remember(actor, `${victim.name} stood up to me. Maybe I went too far`);
+    } else {
+      actor.evil = clampBar(actor.evil + 0.15);   // enraged
+      remember(actor, `${victim.name} fought back. They'll pay`);
+    }
+    return "fightback";
+  }
+  if (victim.fear >= 7.5) {
+    think(victim, "😨 Okay... okay. Please stop");
+    victim.feeling = Math.max(1, victim.feeling - 0.5 * strength);
+    return "submit";
+  }
+  if (victim.fear >= 5 || victim.love >= 8 || victim.evil <= 3) {
+    // Flee: run away from the evil one and keep distance a while.
+    const dx = victim.x - actor.x, dy = victim.y - actor.y;
+    const d = Math.hypot(dx, dy) || 0.01;
+    victim.state = "wandering";
+    victim.wanderTarget = {
+      x: Math.max(0.03, Math.min(9.9, victim.x + dx / d * 0.22)),
+      y: Math.max(0.05, Math.min(0.62, victim.y + dy / d * 0.14)),
+    };
+    victim.drinkTimer = 0;
+    victim.fleeFromId = actor.id;
+    victim.fleeUntil = gameMinutes + 180;
+    think(victim, "😨 Stay away from me!");
+    return "flee";
+  }
+  victim.anger = Math.min(10, (victim.anger ?? 1) + 1.5 * strength);
+  return "angry";
+}
+
+// Evil dialogue pools. Mid-evil is snide; super-evil is openly
+// threatening, mocking, demanding and unhinged — including rude
+// questions the other person actually has to answer.
+function evilReply(a, b, kind) {
+  ensureTraits(b);
+  if (b.evil >= 7) return ["Careful. I bite back 😠", "You don't scare me 😠",
+                            "Say that again. I dare you 😠"];
+  if (b.fear >= 7.5) return ["😨 I... I don't know", "😨 Please, leave me alone",
+                              "😨 Whatever you say"];
+  if (b.love >= 8) return ["That hurts. Why be like this?", "You don't mean that. Not really",
+                            "I'm not answering that. Are you okay?"];
+  if (b.personality <= 3 || (b.anger ?? 1) >= 7)
+    return ["Shut your mouth 😠", "Watch it 😠", "Who do you think you are? 😠"];
+  return kind === "rudeQuestion"
+    ? ["Excuse me?!", "What kind of question is that?", "None of your business"]
+    : ["That's cruel", "Leave me alone", "What's wrong with you?"];
+}
+function evilDialogue(a, b, relAB) {
+  ensureTraits(a); ensureTraits(b);
+  if (npcAge(a) < 4 || npcAge(b) < 4 || a.evil < 5) return null;
+  const rel = relAB ?? relVal(a, b);
+  // Caveman-stage evil is crude threat words, not fluent insults.
+  if ((a.language || 0) < 20) {
+    const crude = a.evil >= 8
+      ? [["Oonga! Back off! Danger! 😠", "Oonga... 😨"],
+         ["Grr! Mine! Move! 😠", "Unga? Scared..."],
+         ["Oonga boonga NO! 😠", "Hrmph... 😨"]]
+      : [["Hrmph. Move", "Unga?"], ["Grr. Mine", "Ooh..."]];
+    const fresh = crude.filter(p => !recentlySaidTo(a, b, p[0]) &&
+                                    !recentlySaidTo(a, b, p[1]));
+    if (!fresh.length) return null;
+    const p = fresh[Math.floor(Math.random() * fresh.length)];
+    return [p[0], p[1], "threat"];
+  }
+  // Evil + charming (low annoying) manipulates people they want
+  // something from: sweet words, selfish intent.
+  const wantsSomething = rel >= 7 || a.partnerId === b.id ||
+    (a.hunger <= 5 && (b.inventory.bread > 0 || b.inventory.mushroom > 0));
+  if (a.evil >= 7 && a.annoying <= 4 && wantsSomething && Math.random() < 0.4) {
+    const charm = [
+      [`You're the only one I trust, ${b.name}`, "Really? That means a lot"],
+      ["You'd help me, wouldn't you? You're so kind", "Of course. What do you need?"],
+      ["Everyone else is useless. Not you though", "You really think so?"],
+      ["I was just telling myself how special you are", "Stop it... thank you"],
+      ["If you loved me you'd share your food", "I... okay. Take some"],
+      ["You and me against the world, right?", "Right. Always"],
+    ];
+    const fresh = charm.filter(p => !recentlySaidTo(a, b, p[0]) &&
+                                    !recentlySaidTo(a, b, p[1]));
+    if (fresh.length) {
+      const p = fresh[Math.floor(Math.random() * fresh.length)];
+      return [p[0], p[1], "charm"];
+    }
+  }
+  const pools = [];
+  const addPool = (kind, lines, weight) => {
+    for (let i = 0; i < weight; i++) pools.push([kind, lines]);
+  };
+  if (a.evil < 7) {
+    // Snide and selfish, not yet dangerous with words.
+    addPool("snide", [
+      "Oh, it's you. Lucky me", "You always take the easy jobs, don't you?",
+      "Nice of you to finally show up", "I did the real work again, obviously",
+      `You look tired, ${b.name}. Weak, even`, "Don't expect me to share today",
+      "Some of us actually pull our weight", "Cute. Now get out of my light",
+    ], 3);
+    addPool("rudeQuestion", [
+      "Do you ever actually help, or just watch?", "Why are you always in the way?",
+      "Is that really the best you can do?", "You call that working?",
+    ], 2);
+  } else if (a.evil < 8) {
+    addPool("mock", [
+      "Look at you. Pathetic", "You'd starve without me and you know it",
+      "Keep talking. It's almost funny", "You're only alive because I allow it",
+      `Nobody likes you, ${b.name}. I checked`, "Weak hands, weak mind",
+    ], 3);
+    addPool("rudeQuestion", [
+      "Why should you eat before me?", "Who said you matter here?",
+      "Are you stupid, or do you practise?", "What exactly are you good for?",
+      "Do you cry yourself to sleep too?", "Why does everyone avoid you, do you think?",
+    ], 3);
+    addPool("demand", [
+      "Give me your food. Now", "Work harder. I want more stored",
+      "Move. That spot is mine", "Fetch water for me. Go",
+    ], 2);
+  } else {
+    // Super evil: threats, rude questions, mockery, demands, crazy.
+    addPool("threat", [
+      "Sleep lightly tonight. I might visit 😠", "Cross me again and you'll bleed 😠",
+      "I could end you and nobody would stop me 😠", "Run. I like it when they run 😠",
+      `You're on my list, ${b.name} 😠`, "One day you'll wake up and I'll be standing there 😠",
+      "Hurt me and I hurt you twice 😠", "This place is mine. You're just breathing my air 😠",
+    ], 4);
+    addPool("rudeQuestion", [
+      "Why are you still alive? Who would even miss you?",
+      "Do you know how easy you'd be to kill?",
+      "Are you scared of me yet? You should be",
+      "What do you taste like, do you think?",
+      "Why do you keep that baby alive? It just cries",
+      "If I took your food, what would you actually do?",
+      "Do you dream about me? You should. I'm in your head now",
+      "Who do you think dies first out here? My money's on you",
+    ], 4);
+    addPool("mock", [
+      "Ha! Look at your face. Fear suits you 😄", "Cry more. It's music 😄",
+      "You're nothing. Say it back to me", "Even the baby is braver than you",
+      "Pathetic little creature", "I love watching you struggle 😄",
+    ], 3);
+    addPool("demand", [
+      "Kneel. No? Then starve", "Your food. My hands. Now",
+      "Build my fire. Then get out of my sight", "Give me the good spot by the fire",
+      "Carry my logs. All of them",
+    ], 2);
+    addPool("crazy", [
+      "The trees told me your name. They whisper it at night",
+      "I counted your heartbeats yesterday. Fewer today",
+      "Sometimes I practise smiling so people trust me. Like this",
+      "The river wants one of us. I told it not me",
+      "I buried something out there. Don't dig. Ever",
+      "Ha ha ha. Sorry. I was imagining something",
+    ], 3);
+  }
+  if (!pools.length) return null;
+  const [kind, lines] = pools[Math.floor(Math.random() * pools.length)];
+  const freshLines = lines.filter(t => !recentlySaidTo(a, b, t) &&
+                                       !isGreetingLine(t));
+  if (!freshLines.length) return null;
+  const line = freshLines[Math.floor(Math.random() * freshLines.length)];
+  const replies = evilReply(a, b, kind).filter(t => !recentlySaidTo(a, b, t));
+  const reply = replies.length
+    ? replies[Math.floor(Math.random() * replies.length)]
+    : "Leave me alone";
+  return [line, reply, kind];
+}
+// Rude/threatening talk lands: victim scared/hurt, relationship
+// damaged, the evil one enjoys it and hardens a little. Charm
+// either fools them or reads as fake to a smart victim.
+function applyEvilTalk(a, b, kind) {
+  const strength = { threat: 1.2, rudeQuestion: 1, demand: 0.9,
+                     mock: 0.8, crazy: 0.9, snide: 0.5, evil: 0.8 }[kind];
+  if (kind === "charm") {
+    ensureTraits(a); ensureTraits(b);
+    if (smarts(b) >= 6 && Math.random() < 0.6) {
+      adjustRel(b, a, -0.3);
+      b.fear = Math.min(10, b.fear + 0.3);
+      remember(b, `${a.name} was sweet-talking me. I don't trust it`);
+    } else {
+      adjustRel(b, a, 0.4);
+      b.feeling = Math.min(10, b.feeling + 0.3);
+      remember(a, `Sweet-talked ${b.name}. So easy to use`);
+    }
+    return;
+  }
+  if (!strength) return;
+  ensureTraits(a); ensureTraits(b);
+  b.fear = Math.min(10, b.fear + 0.45 * strength);
+  b.feeling = Math.max(1, b.feeling - 0.55 * strength);
+  b.anger = Math.min(10, (b.anger ?? 1) + 0.8 * strength);
+  b.upsetTimer = Math.max(b.upsetTimer || 0, 3);
+  adjustRel(b, a, -0.55 * strength);
+  adjustRel(a, b, -0.2 * strength);
+  a.feeling = Math.min(10, a.feeling + 0.2);   // enjoys it
+  a.evil = clampBar(a.evil + 0.04 * strength);
+  a.love = clampBar(a.love - 0.03 * strength);
+  if (strength >= 0.9 && Math.random() < 0.5)
+    holdGrudge(b, a, kind === "rudeQuestion" ? "asked me horrible questions"
+                                             : "threatened me");
+}
+
+// One erratic evil act. Random kind, random target, random timing
+// (see maybeEvilImpulse) — never scripted, never on a fixed timer.
+function evilAct(npc, forcedTarget, forcedKind) {
+  ensureTraits(npc);
+  if (npc.dead || npcAge(npc) < 4 || npc.evil < 5) return null;
+  const others = npcs.filter(o => o !== npc && !o.dead && npcAge(o) >= 4);
+  const baby = npcs.find(o => o !== npc && !o.dead && npcAge(o) < 2);
+  const nearby = others.filter(o =>
+    Math.hypot(o.x - npc.x, o.y - npc.y) < 0.2);
+  const target = forcedTarget ||
+    (nearby.length ? nearby[Math.floor(Math.random() * nearby.length)]
+                   : others[Math.floor(Math.random() * others.length)]);
+  const kinds = [];
+  const addKind = (k, w) => { for (let i = 0; i < w; i++) kinds.push(k); };
+  if (npc.evil < 7) {
+    addKind("mock", 3); addKind("selfTalk", 2); addKind("moodSwing", 1);
+  } else if (npc.evil < 8) {
+    addKind("mock", 3); addKind("threaten", 2); addKind("demand", 2);
+    addKind("stalk", 1); addKind("selfTalk", 1); addKind("moodSwing", 2);
+    if (npcAge(npc) >= 13) addKind("shove", 1);
+    if (crops.length) addKind("trample", 1);
+  } else {
+    addKind("threaten", 4); addKind("shove", 3); addKind("stalk", 3);
+    addKind("steal", 3); addKind("demand", 2); addKind("mock", 3);
+    addKind("moodSwing", 3); addKind("selfTalk", 2); addKind("laugh", 2);
+    if (crops.length) addKind("trample", 2);
+    if (baby) addKind("scareBaby", 2);
+  }
+  if (npc.annoying >= 8) { addKind("stalk", 2); addKind("mock", 2); }
+  const kind = forcedKind || kinds[Math.floor(Math.random() * kinds.length)];
+  // Cooldown after any act: menace comes in bursts, then brooding.
+  npc.evilCooldownUntil = gameMinutes +
+    (50 + Math.random() * 160) * (npc.annoying >= 8 ? 0.6 : 1);
+  npc.anger = Math.min(10, (npc.anger ?? 1) + 1);
+
+  if (kind === "selfTalk") {
+    think(npc, ["Mine. All of it mine...", "Ha. Ha ha. They don't know",
+                "Wait until they sleep...", "Weak. All of them weak",
+                "The voices say take it. Take everything"][Math.floor(Math.random() * 5)], true);
+    for (const o of nearby) o.fear = Math.min(10, o.fear + 0.3);
+    remember(npc, "Talked to myself. Plotting");
+    return kind;
+  }
+  if (kind === "moodSwing") {
+    // Sudden flip: laughing one second, furious the next.
+    npc.feeling = npc.feeling >= 5 ? 2 : 8;
+    npc.anger = Math.min(10, (npc.anger ?? 1) + 3);
+    npc.upsetTimer = 4;
+    think(npc, ["😄😠 HA! ...What are you looking at?!", "😠 Suddenly I hate everything",
+                "😄 Fine. FINE. Everything is fine 😠"][Math.floor(Math.random() * 3)], true);
+    for (const o of nearby) {
+      o.fear = Math.min(10, o.fear + 0.4);
+      adjustRel(o, npc, -0.2);
+    }
+    remember(npc, "Lost it for no reason. Felt good");
+    return kind;
+  }
+  if (kind === "trample" && crops.length) {
+    const i = Math.floor(Math.random() * crops.length);
+    crops.splice(i, 1);
+    cruelAct(npc, target && target !== npc ? target : null, 0.8);
+    if (target) {
+      adjustRel(target, npc, -0.6);
+      sayTo(npc, target, ["Oops. Was that yours? 😄", "Your crops looked thirsty. For feet 😄",
+                          "Grow it again. I'll be back"], "mock");
+      holdGrudge(target, npc, "trampled our crops");
+      evilWitnesses(npc, target, 0.8);
+      victimReact(target, npc, 0.8);
+    } else think(npc, "😄 Trample trample");
+    remember(npc, "Trampled the crops for fun");
+    return kind;
+  }
+  if (kind === "scareBaby" && baby) {
+    baby.crying = true;
+    baby.fear = Math.min(10, baby.fear + 2);
+    baby.feeling = Math.max(1, baby.feeling - 1.5);
+    cruelAct(npc, baby, 0.9);
+    sayTo(npc, baby, ["BOO! 😄", "Cry louder, little thing 😄",
+                      "Shut up or else 😠"], "threat");
+    remember(npc, `Scared baby ${baby.name} for fun`);
+    const parent = npcs.find(o => o !== npc && !o.dead &&
+      (o.id === baby.parentId || o.id === baby.secondParentId));
+    if (parent && !parent.dead) {
+      holdGrudge(parent, npc, `scared my baby ${baby.name}`);
+      adjustRel(parent, npc, -1.2);
+      parent.anger = Math.min(10, (parent.anger ?? 1) + 3);
+      if (Math.hypot(parent.x - npc.x, parent.y - npc.y) < 0.2) {
+        sayTo(parent, npc, ["Stay away from my baby! 😠",
+                            "Touch my child again and I'll kill you 😠"], "fight");
+        victimReact(parent, npc, 1);   // parent may fight back
+      }
+    }
+    evilWitnesses(npc, baby, 0.9);
+    return kind;
+  }
+  if (!target) return null;
+  if (kind === "stalk") {
+    // Fixation: follow them around for hours, ignoring lesser needs.
+    npc.evilFixation = { targetId: target.id,
+                         until: gameMinutes + 120 + Math.random() * 240 };
+    npc.state = "approaching";
+    npc.approachTarget = target;
+    target.fear = Math.min(10, target.fear + 0.8);
+    adjustRel(target, npc, -0.5);
+    sayTo(npc, target, ["I'm watching you", "Where are you going? I'm coming too",
+                        "Don't mind me. Just following"], "threat");
+    holdGrudge(target, npc, "started following me around");
+    remember(npc, `Following ${target.name}. They know it too`);
+    return kind;
+  }
+  if (kind === "shove" && npcAge(npc) >= 13 && npcAge(target) >= 4) {
+    target.health = Math.max(1, target.health - 1);   // hurt, not killed
+    const dx = target.x - npc.x, dy = target.y - npc.y;
+    const d = Math.hypot(dx, dy) || 0.01;
+    target.x = Math.max(0.02, Math.min(9.9, target.x + dx / d * 0.03));
+    target.y = Math.max(0.03, Math.min(0.65, target.y + dy / d * 0.02));
+    cruelAct(npc, target, 1.1);
+    adjustRel(target, npc, -1);
+    sayTo(npc, target, ["Move! 😠", "Down you go 😄", "Oops. My hands slipped 😄",
+                        "That's where you belong. On the ground"], "fight");
+    holdGrudge(target, npc, "shoved me for no reason");
+    remember(npc, `Shoved ${target.name} just because I could`);
+    evilWitnesses(npc, target, 1);
+    victimReact(target, npc, 1.1);
+    return kind;
+  }
+  if (kind === "steal" || kind === "demand") {
+    const food = target.inventory.bread > 0 ? "bread" :
+                 target.inventory.mushroom > 0 ? "mushroom" : null;
+    if (food && (kind === "steal" || Math.random() < 0.6)) {
+      target.inventory[food] -= 1;
+      npc.inventory[food] += 1;
+      cruelAct(npc, target, 1.2);
+      adjustRel(target, npc, -1.2);
+      sayTo(npc, target, ["Mine now 😄", "Thanks for the food. Loser",
+                          "You weren't going to eat that"], "steal");
+      holdGrudge(target, npc, `stole my ${food}`);
+      remember(npc, `Took ${food} from ${target.name}`);
+      evilWitnesses(npc, target, 1);
+      victimReact(target, npc, 1);
+    } else {
+      cruelAct(npc, target, 0.7);
+      adjustRel(target, npc, -0.6);
+      sayTo(npc, target, ["Give me your food. Now 😠", "Feed me or else 😠",
+                          "I'm hungry. Fix it"], "demand");
+      holdGrudge(target, npc, "demanded my food");
+      victimReact(target, npc, 0.7);
+    }
+    return kind;
+  }
+  if (kind === "laugh") {
+    const suffering = target.health < 8 || target.feeling <= 3 || target.flu;
+    cruelAct(npc, target, suffering ? 1 : 0.6);
+    adjustRel(target, npc, -0.8);
+    sayTo(npc, target, suffering
+      ? ["Ha! Look at you suffer 😄", "Pain looks good on you 😄",
+         "Cry. Go on, cry 😄"]
+      : ["Ha! You're pathetic 😄", "Everything you do is funny. Bad funny 😄"],
+      "mock");
+    holdGrudge(target, npc, "laughed at my pain");
+    remember(npc, `Laughed at ${target.name}. Felt alive`);
+    evilWitnesses(npc, target, 0.7);
+    victimReact(target, npc, 0.8);
+    return kind;
+  }
+  if (kind === "threaten") {
+    cruelAct(npc, target, 0.9);
+    adjustRel(target, npc, -0.8);
+    const lines = evilDialogue(npc, target, relVal(npc, target));
+    if (lines && lines[2] === "threat") sayTo(npc, target, lines[0], "threat");
+    else sayTo(npc, target, ["You're dead if you cross me 😠",
+                             "Watch your back tonight 😠",
+                             "I know where you sleep 😠"], "threat");
+    holdGrudge(target, npc, "threatened me out of nowhere");
+    remember(npc, `Threatened ${target.name}. Their fear feeds me`);
+    evilWitnesses(npc, target, 0.8);
+    victimReact(target, npc, 0.9);
+    return kind;
+  }
+  // mock / rude question as a drive-by act
+  const lines = evilDialogue(npc, target, relVal(npc, target));
+  if (lines) {
+    sayTo(npc, target, lines[0], lines[2]);
+    sayLater(target, npc, lines[1], lines[2], 1400);
+    applyEvilTalk(npc, target, lines[2]);
+  } else {
+    sayTo(npc, target, ["Pathetic", "Loser", "Weakling"], "mock");
+    cruelAct(npc, target, 0.5);
+  }
+  remember(npc, `Tormented ${target.name} with words`);
+  return "mock";
+}
+// Per-tick evil brain: fixation pursuit, victim avoidance, and the
+// random impulse roll. Timing/target/kind are all dice — the only
+// structure is cooldowns so the world survives having evil in it.
+function evilTick(npc, dt) {
+  ensureTraits(npc);
+  if (npc.dead || npcAge(npc) < 4) return false;
+  // Victims keep their distance from someone who has hurt them.
+  if (npc.fleeFromId && gameMinutes < (npc.fleeUntil || 0)) {
+    const threat = npcs.find(o => o.id === npc.fleeFromId && !o.dead);
+    if (threat && Math.hypot(threat.x - npc.x, threat.y - npc.y) < 0.09 &&
+        ["idle", "wandering", "returning"].includes(npc.state)) {
+      const dx = npc.x - threat.x, dy = npc.y - threat.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      npc.state = "wandering";
+      npc.wanderTarget = {
+        x: Math.max(0.03, Math.min(9.9, npc.x + dx / d * 0.25)),
+        y: Math.max(0.05, Math.min(0.62, npc.y + dy / d * 0.15)),
+      };
+      npc.drinkTimer = 0;
+      npc.fear = Math.min(10, npc.fear + 0.02 * dt);
+      return true;
+    }
+  }
+  if (npc.evil < 5) return false;
+  // Fixated stalkers keep following, ignoring lesser needs.
+  if (npc.evilFixation && gameMinutes < npc.evilFixation.until) {
+    const t = npcs.find(o => o.id === npc.evilFixation.targetId && !o.dead);
+    if (t && ["idle", "wandering", "returning", "approaching"].includes(npc.state)) {
+      npc.state = "approaching";
+      npc.approachTarget = t;
+      if (Math.hypot(t.x - npc.x, t.y - npc.y) < 0.08 &&
+          Math.random() < dt / 45) {
+        t.fear = Math.min(10, t.fear + 0.5);
+        sayTo(npc, t, ["Still watching", "Boo 😄", "Miss me?",
+                       "You can't shake me"], "threat");
+      }
+      return true;
+    }
+    if (!t) npc.evilFixation = null;
+  }
+  if (gameMinutes < (npc.evilCooldownUntil || 0)) return false;
+  if (!["idle", "wandering", "returning", "approaching", "takingBreak"]
+        .includes(npc.state)) return false;
+  // Impulse odds per game minute, scaled by who they are right now.
+  let p = npc.evil < 7 ? 0.0006 : npc.evil < 8 ? 0.0016 :
+          npc.evil < 9 ? 0.0032 : npc.evil < 10 ? 0.005 : 0.007;
+  p *= 1 + Math.max(0, (npc.anger ?? 1) - 5) * 0.18;
+  p *= 1 + Math.max(0, 5 - npc.feeling) * 0.12;
+  p *= 1 + Math.max(0, npc.annoying - 5) * 0.1;
+  p *= 1 - Math.max(0, npc.love - 5) * 0.08;
+  if (npc.hunger <= 3) p *= 1.5;
+  if (Math.random() < p * dt) {
+    evilAct(npc);
+    return true;
+  }
+  return false;
+}
+
 // Every NPC gets the full system: all bars, brain, memories,
 // discoveries, relationships. Age and colour set at spawn.
 function makeNpc(id, x, y, ageYears, gender) {
@@ -628,10 +1129,16 @@ function conversationLines(a, b, relAB) {
   // and then they actually do greet, once, like real people.
   if (!foughtRecently && !greetedRecently(a, b) && gap >= GREET_WINDOW && relAB > 3) {
     ensureTraits(a);
-    const greetPairs = a.annoying >= 8
+    const greetPairs = a.annoying >= 8 && a.evil < 8
       ? [["Hey hey hey! Guess what", "Oh no. What"]]
       : a.evil >= 8
-      ? [["Hey. Stay out of my way", "Fine. Whatever you say"]]
+      ? [["Hey. Stay out of my way", "Fine. Whatever you say"],
+         ["Oh. You survived the night. Pity", "😨 Morning to you too"],
+         ["Hey, prey. I mean, friend", "Don't call me that"],
+         [`Morning, ${b.name}. Sleep with one eye open?`, "😨 I do now"]]
+      : a.evil >= 5
+      ? [[`Oh, it's you, ${b.name}`, "Hello to you too..."],
+         ["Hey. Try not to waste my day", "Charming as ever"]]
       : hour < 10
       ? [["Morning. What's the plan today?", "Food first, then work"],
          [`Morning, ${b.name}`, `Morning, ${a.name}. Sleep okay?`]]
@@ -650,6 +1157,17 @@ function conversationLines(a, b, relAB) {
   // they made, the fight they had, or only just having talked.
   const priority = topics.filter(t => ["plan", "cold", "again"].includes(t[2]) &&
     !recentlySaidTo(a, b, t[0]) && !recentlySaidTo(a, b, t[1]));
+  // Evil people hijack the conversation: the more evil, the more
+  // often talk turns mean, threatening or unhinged instead of nice.
+  ensureTraits(a); ensureTraits(b);
+  if (a.evil >= 5) {
+    const evilChance = a.evil < 7 ? 0.22 : a.evil < 8 ? 0.45 :
+                       a.evil < 9 ? 0.62 : 0.78;
+    if (Math.random() < evilChance) {
+      const evil = evilDialogue(a, b, relAB);
+      if (evil) return evil;
+    }
+  }
   if (priority.length && Math.random() < 0.55)
     return priority[Math.floor(Math.random() * priority.length)];
   // Grown NPCs remember what this person said and build on it —
@@ -679,7 +1197,7 @@ function conversationLines(a, b, relAB) {
     add([`${baby.name} is growing so fast`, "Already? Feels like yesterday"]);
     add([`Did ${baby.name} eat today?`, "Yes, fed and changed"]);
   }
-  if (a.partnerId === b.id && !foughtRecently) {
+  if (a.partnerId === b.id && !foughtRecently && a.evil < 8) {
     add(["I was thinking about our future", "Me too. A bigger hut one day"], "cheerful");
     add(["You make this place feel like home", "We built this together"], "cheerful");
   }
@@ -700,7 +1218,7 @@ function conversationLines(a, b, relAB) {
   if (campfire) add(["The fire makes nights bearable", "Best thing we ever made"]);
   if (hut) add(["The hut keeps the cold out", "We should build another room"]);
   else if (a.discoveries.includes("hut")) add(["We need a proper shelter", "Logs first. Then we build"]);
-  if (relAB >= 7 && !foughtRecently) {
+  if (relAB >= 7 && !foughtRecently && a.evil < 8) {
     add(["Glad you're here. I mean it", "Same. We survive together"], "cheerful");
     add(["Remember when we first met?", "Oonga boonga days 😄"], "cheerful");
   }
@@ -710,10 +1228,8 @@ function conversationLines(a, b, relAB) {
   }
   // Moral/social bars flavour the talk itself.
   ensureTraits(a); ensureTraits(b);
-  if (a.evil >= 8) { add(["Everything here should be mine", "You scare me sometimes"], "evil");
-                     add(["Weak ones don't last out here", "Don't talk like that"], "evil"); }
   if (a.evil <= 2) add(["Nobody goes hungry while I have food", "You're a good soul"], "kind");
-  if (a.love >= 8) { add(["I care about you. Truly", "I know. Thank you"], "kind");
+  if (a.love >= 8 && a.evil < 8) { add(["I care about you. Truly", "I know. Thank you"], "kind");
                      add(["Come here, you look tired", "You always notice"], "kind"); }
   if (a.love <= 2) add(["Don't expect me to care", "Cold as ever"], "cold");
   if (a.annoying >= 8) { add(["Hey. Hey. Hey. Listen. Hey", "I heard you the first time"], "annoying");
@@ -1467,7 +1983,13 @@ function advanceTime(minutes) {
       const babyTalk = npcAge(a) < 4 || npcAge(b) < 4;
       const adult = npcAge(a) < 4 ? b : a;
       const baby = npcAge(a) < 4 ? a : b;
-      const lines = babyTalk
+      ensureTraits(adult);
+      const lines = babyTalk && adult.evil >= 8 && Math.random() < 0.55
+        ? [[`Stop crying. Annoying little thing`, "😭 Waaah!"],
+           [`Boo! Ha, scared you`, "😭 Waaah!"],
+           [`You just eat and cry. Useless`, "Goo... 😭"],
+           [`Shh. Or else`, "Ma ma... 😭"]]
+        : babyTalk
         ? [[`Hey little one`, "Goo goo!"],
            [`Who's a good baby? You are!`, "Gaga!"],
            [`${baby.name}, look at you growing`, "Ba ba ba!"],
@@ -1484,6 +2006,12 @@ function advanceTime(minutes) {
         if (freshPairs.length)
           pair = freshPairs[Math.floor(Math.random() * freshPairs.length)];
         sayTo(adult, baby, pair[0], isGreetingLine(pair[0]) ? "greeting" : "babytalk");
+        if (adult.evil >= 8 && /crying|Boo|Useless|Or else/.test(pair[0])) {
+          baby.fear = Math.min(10, baby.fear + 1);
+          baby.feeling = Math.max(1, baby.feeling - 0.8);
+          baby.crying = true;
+          cruelAct(adult, baby, 0.4);
+        }
         setTimeout(() => { recordSpoken(baby, adult, pair[1], "babytalk");
                            think(baby, pair[1], true); }, 1200);
       } else {
@@ -1492,6 +2020,7 @@ function advanceTime(minutes) {
         // Question, reply, then vice versa: a real exchange.
         // Memories update from what they learn about each other.
         recordSpoken(a, b, pair[0], pair[2]);
+        applyEvilTalk(a, b, pair[2]);
         think(a, pair[0], true);
         setTimeout(() => think(b, `Hmm... "${pair[0]}" What mean?`), 900);
         setTimeout(() => { recordSpoken(b, a, pair[1], pair[2]);
@@ -1499,6 +2028,7 @@ function advanceTime(minutes) {
         setTimeout(() => {
           const follow = conversationLines(b, a, relAB);
           recordSpoken(b, a, follow[0], follow[2]);
+          applyEvilTalk(b, a, follow[2]);
           think(b, follow[0], true);
           setTimeout(() => { recordSpoken(a, b, follow[1], follow[2]);
                              think(a, follow[1], true); }, 1400);
@@ -1591,6 +2121,16 @@ function advanceTime(minutes) {
         sayLater(defender, aggressor, ["You back off! 😠", "Don't touch me! 😠", "Fight me then! 😠"], "fight", 1000);
         remember(aggressor, `Attacked ${defender.name}`);
         remember(defender, `${aggressor.name} attacked me`);
+        holdGrudge(defender, aggressor, "attacked me");
+        if (aggressor.evil >= 8 && defender.evil <= 3 && defender.love >= 7 &&
+            Math.random() < 0.4) {
+          kindAct(aggressor, defender, 0.8);
+          aggressor.evilFixation = null;
+          remember(aggressor, `${defender.name} showed me mercy. Confusing`);
+        } else if (defender.evil >= 8) {
+          aggressor.evil = clampBar(aggressor.evil + 0.15);
+          remember(aggressor, `${defender.name} is like me. War, then`);
+        }
       } else if (relAB <= 3 && bothAdults && (a.love >= 7 || b.love >= 7) &&
                  Math.random() < 0.4) {
         // Making peace instead of fighting: love at work.
@@ -2365,7 +2905,21 @@ function updateNpc(npc, dt, w, h) {
   if (npc.justDiscoveredFire > 0) npc.justDiscoveredFire -= dt;
 
   // Huge priority: a critical need stops the current task.
-  const critical = urgentNeed(npc);
+  let critical = urgentNeed(npc);
+  // A fixated super-evil stalker ignores lesser needs and danger
+  // until they're truly desperate (1 or below still breaks through).
+  ensureTraits(npc);
+  if (critical && npc.evil >= 9 && npc.evilFixation &&
+      gameMinutes < npc.evilFixation.until &&
+      npc.hunger > 1 && npc.water > 1 && npc.warmth > 1) {
+    critical = null;
+  }
+  // Evil impulses / stalking / fleeing an evil person. Only when
+  // no critical need is driving them, and never in their sleep.
+  if (!critical && npc.state !== "sleeping" && npc.state !== "toBed" &&
+      npc.state !== "collapsed") {
+    evilTick(npc, dt);
+  }
   const doingWater = npc.state === "toWater" || npc.state === "drinking";
   const doingFood = npc.state === "toFood" || npc.state === "eating" ||
                     npc.state === "eatingStored";
@@ -2434,6 +2988,8 @@ function updateNpc(npc, dt, w, h) {
     npc.bathroomSpot = null;
   }
   else if (!critical && !doingWater && !doingFood && !doingWarmth &&
+           !(npc.evilFixation && gameMinutes < npc.evilFixation.until &&
+             npc.state === "approaching") &&
            npc.state !== "sleeping" && npc.state !== "toBed" &&
            npc.state !== "resting" && npc.state !== "toRest") {
     // Super low HP beats work: top up food and water to heal.
@@ -3374,6 +3930,10 @@ function npcNeedLabel(npc) {
   if (npc.state === "toFetchWater" || npc.state === "fetchingWater") return "Fetching baby water 🤲";
   if (npc.state === "toCare" || npc.state === "caring") return "Caring for baby";
   if (npc.state === "infant") return npc.hunger <= 5 ? "Hungry baby" : npc.water <= 5 ? "Thirsty baby" : "Baby";
+  if (npc.evilFixation && gameMinutes < npc.evilFixation.until &&
+      npc.state === "approaching") return "Stalking 😈";
+  if (npc.fleeFromId && gameMinutes < (npc.fleeUntil || 0) &&
+      npc.state === "wandering") return "Fleeing! 😨";
   if (npc.state === "toInspect" || npc.state === "inspecting") return "Inspecting 🤔🧐🔍";
   if (npc.state === "toTree") return "Curious";
   if (npc.state === "chopping") return "Chopping";
@@ -3975,9 +4535,12 @@ function thoughtFor(npc, state) {
   else if (npc.personality >= 8 && Math.random() < 0.4) text += "!";
   if (npc.fear >= 8 && Math.random() < 0.3) text += " ...scary.";
   ensureTraits(npc);
-  if (npc.evil >= 8 && Math.random() < 0.25)
+  if (npc.evil >= 8 && Math.random() < 0.35)
     text = ["Mine. All mine", "They're in my way", "Weak. Pathetic",
-            "I could just take it"][Math.floor(Math.random() * 4)];
+            "I could just take it", "Wait until they sleep...",
+            "Ha. Their fear smells sweet", "Who do I hurt today?",
+            "The trees whisper. They agree with me",
+            "Smile. Pretend. Then take"][Math.floor(Math.random() * 9)];
   else if (npc.love >= 8 && Math.random() < 0.25)
     text = ["Hope everyone's okay", "I love these people",
             "Together we survive"][Math.floor(Math.random() * 3)];
@@ -4355,6 +4918,7 @@ window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, ce
                    darkness, effectiveSight, advanceTime, makeNpc,
                    kindAct, cruelAct, ensureTraits, rollTrait10,
                    conversationLines, sayTo, recordSpoken, pairTalkMemory,
+                   evilAct, evilTick, evilDialogue, applyEvilTalk, victimReact,
                    greetedRecently, recentlySaidTo, isGreetingLine, think };
 </script>
 </body>
