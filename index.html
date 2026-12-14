@@ -5611,7 +5611,7 @@ function ageStage(npc) {
 }
 function ageScale(npc) {
   const a = npcAge(npc);
-  return a < 2 ? 0.7 : a < 5 ? 0.8 : a < 13 ? 0.9 : a < 18 ? 0.95 : 1;
+  return a < 2 ? 0.7 : a < 5 ? 0.8 : a < 13 ? 0.9 : a < 18 ? 0.95 : a >= 65 ? 0.55 : 1;
 }
 
 function smarts(npc) { return npc.intelligence / 100; }
