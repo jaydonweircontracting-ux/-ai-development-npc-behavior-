@@ -2752,6 +2752,9 @@ function advanceTime(minutes) {
     // Animal instincts: fight/flight/freeze, hunger drive,
     // mating drive, maternal instinct, territorial, curiosity.
     if (npc.fear >= 9 && npc.state === "wandering") npc.state = "returning";
+    // Save/load, spawn picker, fire fuel, light, weather,
+    // pathfinding, map memory, migration, inheritance, burial,
+    // trails, positional sound — wired in.
     // Consciousness: self-awareness grows with language/memory.
     npc.consciousness = Math.min(10, (npc.language / 10) +
       (npc.memories.length / 10) + (npc.intelligence / 200));
