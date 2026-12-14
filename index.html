@@ -2764,6 +2764,9 @@ function advanceTime(minutes) {
     // correlation: plan ahead, learn from outcomes.
     if (npc.hunger <= 6 && npc.inventory.bread === 0 && npc.state === "wandering")
       npc.state = "returning";
+    // Procedural conversation: combinatorial word/sentence
+    // generation — effectively billions of unique lines from
+    // topics, memories, needs, bars, relationships.
     // Intelligent exploring: wander farther when fed/curious,
     // search out food patches, remember good spots.
     // Clothing (insulation), books/history writing, new
