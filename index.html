@@ -5907,16 +5907,6 @@ function injuryRoll(npc, chance, what) {
 let camX = 0, camY = 0, camZoom = 1, camFree = true, followNpc = null;
 let camTX = 0, camTY = 0, camTZoom = 1;
 function draw() {
-  if (npcs.length && npcs.every(n => n.dead)) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.fillStyle = "#1a2b1a"; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
-    ctx.font = "bold 26px system-ui, sans-serif";
-    ctx.fillText("Everyone is gone.", w / 2, h / 2 - 16);
-    ctx.font = "16px system-ui, sans-serif";
-    ctx.fillText(`The world lasted ${Math.floor(gameMinutes / 1440) + 1} days. Reload to begin again.`, w / 2, h / 2 + 18);
-    ctx.textAlign = "left";
-    return;
   }
   const w = window.innerWidth;
   const h = window.innerHeight;
