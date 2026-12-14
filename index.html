@@ -1346,7 +1346,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     stress: 2 + Math.random() * 2,
     loneliness: 2 + Math.random() * 2,
     trust: rollTrait10(),
-    lastSocialContactAt: gameMinutes,
+    lastSocialContactAt: 0,
     pain: 0, smell: 1,
     wrath: rollTrait10(), envy: rollTrait10(),
     gluttony: rollTrait10(), sloth: rollTrait10(), jealousy: 1,
@@ -1564,6 +1564,8 @@ let mushroomGrowTimer = 0;
 let treeGrowTimer = 0;
 let rockGrowTimer = 0;
 let ffQueue = 0;   // game minutes of fast-forward still to run
+// Initialize social clocks only after the world clock exists (makeNpc runs earlier).
+for (const npc of npcs) npc.lastSocialContactAt = gameMinutes;
 
 function clockText() {
   const total = Math.floor(gameMinutes) % (24 * 60);
