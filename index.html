@@ -3418,11 +3418,13 @@ function memoriesButtonRect(w, h) {
 
 let touchStart = null, pinchStart = null;
 canvas.addEventListener("touchmove", e => {
-  if (selectedNpc && e.touches[0].clientX < 300) {
-    window.__barScroll = Math.max(0, Math.min(1400,
-      (window.__barScroll || 0) + ((window.__lastBarY || e.touches[0].clientY) - e.touches[0].clientY)));
-    window.__lastBarY = e.touches[0].clientY;
+  const dy = (window.__lastBarY || e.touches[0].clientY) - e.touches[0].clientY;
+  if (showMemories) {
+    window.__discScroll = Math.max(0, Math.min(1200, (window.__discScroll || 0) + dy));
+  } else if (selectedNpc && e.touches[0].clientX < 300) {
+    window.__barScroll = Math.max(0, Math.min(1400, (window.__barScroll || 0) + dy));
   }
+  window.__lastBarY = e.touches[0].clientY;
 }, { passive: true });
 canvas.addEventListener("touchstart", e => { window.__lastBarY = e.touches[0].clientY; camFree = true;
   if (e.touches.length === 1) touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, camX, camY };
@@ -6137,7 +6139,7 @@ function drawMemoriesPanel(w, h) {
   ctx.stroke();
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  let ly = y + 14;
+  let ly = y + 14 - (window.__discScroll || 0);
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 17px system-ui, sans-serif";
   ctx.fillText(`${npc.name}, ${npc.gender}, ${ageStage(npc)} age ${npcAge(npc).toFixed(1)}`, x + 16, ly); ly += 26;
