@@ -1367,6 +1367,14 @@ for (const [aId, bId] of [[1,3],[4,5],[6,7]]) {
   for (const child of npcs.filter(n=>n.parentId===aId||n.secondParentId===aId||n.parentId===bId||n.secondParentId===bId))
     setNpcSurname(child,a.lastName);
 }
+// Recheck full-name uniqueness after family surnames have been inherited.
+for (let i=0;i<npcs.length;i++) {
+  let attempts=0;
+  while (npcs.slice(0,i).some(o=>o.name===npcs[i].name) && attempts++<100) {
+    npcs[i].firstName=FIRST_NAMES[Math.floor(Math.random()*FIRST_NAMES.length)];
+    npcs[i].name=fullNpcName(npcs[i]);
+  }
+}
 // They don't know this is their baby. Only babies born from a
 // mother and father in the sim are known as their child.
 npcs[0].memories.push({ day: 1, text: `A small crying thing is near. What is it?` });
@@ -2613,6 +2621,11 @@ function advanceTime(minutes) {
                            npc.x + 0.03, npc.y, 1);
       // Children inherit a parent's family name; their given name stays their own.
       setNpcSurname(baby, npc.lastName || (partner && partner.lastName));
+      let nameRolls=0;
+      while (npcs.some(o=>o.name===baby.name) && nameRolls++<100) {
+        baby.firstName=FIRST_NAMES[Math.floor(Math.random()*FIRST_NAMES.length)];
+        baby.name=fullNpcName(baby);
+      }
       // Born with their own rolls, weakly pulled toward the
       // parents: evil/annoying/loving parents tend to raise
       // kids a bit that way, but every baby is their own person.
