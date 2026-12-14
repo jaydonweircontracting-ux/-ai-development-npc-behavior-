@@ -1328,8 +1328,8 @@ const npcs = [
   makeNpc(8, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 8),
   makeNpc(9, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 12),
   makeNpc(10, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 1),
-  makeNpc(11, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 68, "Male"),
-  makeNpc(12, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 72, "Female"),
+  makeNpc(11, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 38, "Male"),
+  makeNpc(12, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 40, "Female"),
 ];
 npcs[2].color = "#ff5fa2";
 // Kids belong to couples: man+female parents for each child.
@@ -5611,7 +5611,7 @@ function ageStage(npc) {
 }
 function ageScale(npc) {
   const a = npcAge(npc);
-  return a < 2 ? 0.7 : a < 5 ? 0.8 : a < 13 ? 0.9 : a < 18 ? 0.95 : a >= 65 ? 0.55 : 1;
+  return a < 2 ? 0.7 : a < 5 ? 0.8 : a < 13 ? 0.9 : a < 18 ? 0.95 : a >= 35 ? 0.55 : 1;
 }
 
 function smarts(npc) { return npc.intelligence / 100; }
@@ -5973,7 +5973,7 @@ function draw() {
     const y = npc.drawY * h;
     if (!npc.insideHut) {
       ctx.beginPath();
-      ctx.arc(x, y, (npcAge(npc) >= 65 ? npc.radius * 1.1 : npc.radius * ageScale(npc)), 0, Math.PI * 2);
+      ctx.arc(x, y, (npcAge(npc) >= 35 ? npc.radius * 1.1 : npc.radius * ageScale(npc)), 0, Math.PI * 2);
       ctx.fillStyle = npc.dead ? "#8a8d91" :
         npc.gender === "Female"
           ? (npcAge(npc) < 2 ? "#ffc2dd" : npcAge(npc) < 5 ? "#ff9ec7" :
@@ -5986,7 +5986,7 @@ function draw() {
       ctx.stroke();
       // Age number inside the dot: baby says 1, adult says 25.
       ctx.fillStyle = "#ffffff";
-      ctx.font = `bold ${Math.max(9, (npcAge(npc) >= 65 ? npc.radius * 1.1 : npc.radius * ageScale(npc)))}px system-ui, sans-serif`;
+      ctx.font = `bold ${Math.max(9, (npcAge(npc) >= 35 ? npc.radius * 1.1 : npc.radius * ageScale(npc)))}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(Math.floor(npcAge(npc))), x, y + 1);
