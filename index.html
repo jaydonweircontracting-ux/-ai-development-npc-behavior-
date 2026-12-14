@@ -3673,6 +3673,9 @@ function drawBars() {
   ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
   drawBar(y, npc.horny ?? 5, 10, "#ec407a", "Horny"); y+=19;
   drawBar(y, npc.personalSpace ?? 5, 10, "#26a69a", "Personal Space"); y+=19;
+  drawBar(y, npc.engineering ?? 5, 10, "#8d6e63", "Engineering"); y+=19;
+  drawBar(y, npc.planning ?? 5, 10, "#5c6bc0", "Planning"); y+=19;
+  drawBar(y, npc.design ?? 5, 10, "#ab47bc", "Design"); y+=19;
   ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
   drawBar(y, npc.evil ?? 5, 10, "#b71c1c", "Evilness"); y+=19;
   drawBar(y, npc.pride ?? 5, 10, "#6a1b9a", "Pride"); y+=19;
