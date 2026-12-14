@@ -5611,6 +5611,7 @@ function learn(npc, amount) {
 // Unlocks behind intelligence: he can't build a hut or campfire
 // right away until he has learned enough from other things.
 function refreshKnowledge(npc) {
+  if (gameMinutes < 1440) return;   // nothing learned instantly day 1
   const i = npc.intelligence;
   const k = npc.knowledge;
   // Discoveries learned from others unlock the same abilities.
