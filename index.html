@@ -1248,9 +1248,18 @@ function evilTick(npc, dt) {
 
 // Every NPC gets the full system: all bars, brain, memories,
 // discoveries, relationships. Age and colour set at spawn.
+const FIRST_NAMES = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin","Alden","Briar","Corin","Dara","Eira","Flint","Galen","Hana","Isla","Jory","Keir","Lena","Maren","Nolan","Oren","Petra","Rhea","Silas","Tova","Vale"];
+const LAST_NAMES = ["Alderwood","Ashford","Blackmere","Briarwood","Cairnwell","Dunvale","Everwold","Fairbrook","Fenwick","Foxglove","Greenbriar","Hawthorne","Ironwood","Kestrel","Kingsley","Longford","Marlowe","Northwood","Oakheart","Pinecrest","Ravenwood","Redfern","Silverbrook","Stonefield","Thornfield","Underhill","Valewood","Westbrook","Whitlock","Wintermere"];
+function fullNpcName(npc) { return [npc.firstName || npc.name || "Unknown", npc.lastName || ""].filter(Boolean).join(" "); }
+function setNpcSurname(npc, surname) {
+  npc.lastName = surname || npc.lastName || LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+  npc.name = fullNpcName(npc);
+}
 function makeNpc(id, x, y, ageYears, gender) {
   const evilRoll = rollTrait10();   // 1 = loving angel, 10 = super evil
-  return { id, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
+  const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+  const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+  return { id, firstName, lastName, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
@@ -1301,9 +1310,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     memories: [],        // { day, text } internal memories
     discoveries: [],     // keys of things discovered
     learnedMushrooms: false,
-    name: ["Ash", "Bryn", "Cato", "Dove", "Elin", "Fenn", "Gaia", "Hollis",
-           "Ivy", "Jasper", "Kira", "Lark", "Moss", "Nia", "Orin", "Perrin",
-           "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
+    name: firstName + " " + lastName,
     relationships: {},   // id -> { name, value 1-10, family, metDay }
     talkMemory: {},      // otherId -> recent spoken lines with that person
     tension: {},         // otherId -> built-up tension with that person
@@ -1344,10 +1351,21 @@ npcs[10].color = "#e1f5fe"; npcs[11].color = "#fff5f8"; npcs[10].radius = 12; np
 
 // Starting mood follows personality; dialogue style is stored for
 // when dialogue is added.
-for (let i = 1; i < npcs.length; i++) {
-  while (npcs.slice(0, i).some(o => o.name === npcs[i].name)) {
-    npcs[i].name = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin"][Math.floor(Math.random() * 20)];
+for (let i = 0; i < npcs.length; i++) {
+  let attempts = 0;
+  while (npcs.slice(0, i).some(o => o.name === npcs[i].name) && attempts++ < 100) {
+    npcs[i].firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+    npcs[i].lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+    npcs[i].name = fullNpcName(npcs[i]);
   }
+}
+// Family members share a stable family surname; children inherit it.
+for (const [aId, bId] of [[1,3],[4,5],[6,7]]) {
+  const a=npcs.find(n=>n.id===aId), b=npcs.find(n=>n.id===bId);
+  if (!a || !b) continue;
+  setNpcSurname(b,a.lastName);
+  for (const child of npcs.filter(n=>n.parentId===aId||n.secondParentId===aId||n.parentId===bId||n.secondParentId===bId))
+    setNpcSurname(child,a.lastName);
 }
 // They don't know this is their baby. Only babies born from a
 // mother and father in the sim are known as their child.
@@ -2593,6 +2611,8 @@ function advanceTime(minutes) {
       const partner = npcs.find(o => o.id === npc.partnerId);
       const baby = makeNpc(Math.max(...npcs.map(o => o.id)) + 1,
                            npc.x + 0.03, npc.y, 1);
+      // Children inherit a parent's family name; their given name stays their own.
+      setNpcSurname(baby, npc.lastName || (partner && partner.lastName));
       // Born with their own rolls, weakly pulled toward the
       // parents: evil/annoying/loving parents tend to raise
       // kids a bit that way, but every baby is their own person.
@@ -6121,7 +6141,7 @@ function drawMemoriesButton(w, h) {
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("Discoveries", b.x + b.w / 2, b.y + b.h / 2 + 1);
+  ctx.fillText("Journal", b.x + b.w / 2, b.y + b.h / 2 + 1);
 }
 
 // The NPC's internal discoveries and memories, each NPC's own,
@@ -6142,7 +6162,7 @@ function drawMemoriesPanel(w, h) {
   let ly = y + 14 - (window.__discScroll || 0);
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 17px system-ui, sans-serif";
-  ctx.fillText(`${npc.name}, ${npc.gender}, ${ageStage(npc)} age ${npcAge(npc).toFixed(1)}`, x + 16, ly); ly += 26;
+  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · age ${npcAge(npc).toFixed(1)}`, x + 16, ly, pw - 32); ly += 26;
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillStyle = "#f2c531";
   ctx.fillText(`Intelligence ${Math.round(npc.intelligence)}/1000`, x + 16, ly); ly += 20;
@@ -6199,16 +6219,22 @@ function drawMemoriesPanel(w, h) {
     ctx.fillStyle = "#aaaaaa";
     ctx.fillText("Hasn't met anyone yet.", x + 16, ly); ly += 18;
   }
-  for (const r of rels) {
-    ctx.fillStyle = "#cccccc";
-    ctx.fillText(`${r.name}${r.family ? " (family)" : ""}`, x + 16, ly);
-    // Relationship bar 1-10
+  for (const [id, r] of Object.entries(npc.relationships)) {
+    const related = npcs.find(o => String(o.id) === String(id));
+    const label = related ? related.name : (r.name || "Unknown");
+    // Refresh legacy relationship records so old first-name-only entries
+    // immediately show the authoritative full NPC name.
+    if (related) r.name = related.name;
+    ctx.fillStyle = "#e5e9e5";
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.fillText(`${label}${r.family ? " · family" : ""}`, x + 16, ly, 142);
+    // Relationship bar 1-10, with room reserved for longer surnames.
     ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(x + 130, ly + 1, 110, 10);
+    ctx.fillRect(x + 166, ly + 1, 88, 9);
     ctx.fillStyle = r.value >= 7 ? "#35d435" : r.value >= 4 ? "#f2c531" : "#d64545";
-    ctx.fillRect(x + 130, ly + 1, 110 * r.value / 10, 10);
+    ctx.fillRect(x + 166, ly + 1, 88 * r.value / 10, 9);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(`${Math.round(r.value)}/10`, x + 248, ly);
+    ctx.fillText(`${Math.round(r.value)}/10`, x + 260, ly, 38);
     ly += 18;
   }
   ly += 8;
