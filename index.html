@@ -2817,7 +2817,12 @@ function advanceTime(minutes) {
     // Isolation and unmet needs build stress; safe rest and supportive
     // company ease it. These meters move gradually, not as random decoration.
     const nearbyPeople = npcs.filter(o => o !== npc && !o.dead &&
-      npcAge(o) >= 4 && Math.hypot(o.x - npc.x, o.y - npc.y) < 0.16);
+      (npcAge(o) >= 4 || o.id === npc.parentId ||
+       o.id === npc.secondParentId || o.id === npc.caregiverId) &&
+      Math.hypot(o.x - npc.x, o.y - npc.y) < 0.16);
+    if (npcAge(npc) < 4 && nearbyPeople.some(o =>
+        o.id === npc.parentId || o.id === npc.secondParentId ||
+        o.id === npc.caregiverId)) npc.lastSocialContactAt = gameMinutes;
     let companyQuality = 0;
     for (const other of nearbyPeople) {
       const rel = npc.relationships?.[other.id];
@@ -3032,8 +3037,11 @@ function advanceTime(minutes) {
     // Energy: full on waking, drains through the day, refills in
     // sleep up to the cap (lower if he stayed up too long).
     if (npc.state === "sleeping") {
-      const sleepQ = npc.rumination ? 0.55 :
+      const emotionalSleep = npc.rumination ? 0.55 :
         (npc.griefUntil && gameMinutes < npc.griefUntil ? 0.7 : 1);
+      const stressSleep = (npc.stress ?? 3) >= 8 ? 0.7 :
+                          (npc.stress ?? 3) <= 3 ? 1.05 : 1;
+      const sleepQ = emotionalSleep * stressSleep;
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 48 * sleepQ);
     } else if (npc.state === "resting") {
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 120);
