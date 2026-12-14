@@ -6195,14 +6195,14 @@ function drawMemoriesPanel(w, h) {
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.fillText("Friends & Family", x + 16, ly); ly += 22;
   ctx.font = "13px system-ui, sans-serif";
-  const rels = Object.values(npc.relationships);
+  const rels = Object.entries(npc.relationships).map(([id,r]) => ({...r, full: ((npcs.find(n=>n.id==id)||{}).name||r.name) + ' ' + ((npcs.find(n=>n.id==id)||{}).lastName||'')}));
   if (!rels.length) {
     ctx.fillStyle = "#aaaaaa";
     ctx.fillText("Hasn't met anyone yet.", x + 16, ly); ly += 18;
   }
   for (const r of rels) {
     ctx.fillStyle = "#cccccc";
-    ctx.fillText(`${r.name}${r.family ? " (family)" : ""}`, x + 16, ly);
+    ctx.fillText(`${r.full} (${r.family ? "family" : "friend"})`, x + 16, ly);
     // Relationship bar 1-10
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(x + 130, ly + 1, 110, 10);
