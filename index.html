@@ -2702,6 +2702,11 @@ function advanceTime(minutes) {
     if ((npc.loneliness ?? 5) >= 8) npc.feeling = Math.max(1, npc.feeling - minutes / 300);
     if ((npc.pain ?? 5) >= 8) npc.energy = Math.max(0, npc.energy - minutes / 300);
     if ((npc.courage ?? 5) >= 8) npc.fear = Math.max(1, npc.fear - minutes / 240);
+    // Smell: 1 default, rises near poop/stink, hits mood.
+    const nearPoop = poops.some(p => Math.hypot(p.x - npc.x, p.y - npc.y) < 0.1);
+    npc.smell = Math.max(1, Math.min(10, (npc.smell ?? 1) +
+      ((nearPoop ? 2 : -1) * minutes / 30)));
+    if ((npc.smell ?? 1) >= 6) npc.feeling = Math.max(1, npc.feeling - minutes / 240);
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
@@ -3503,7 +3508,8 @@ function drawBars() {
   drawBar(441, npc.evil, 10, "#b71c1c", "Evilness");   // 1 angel, 10 super evil
   drawBar(462, npc.annoying, 10, "#cddc39", "Annoying"); // 1 cool, 10 really annoying
   drawBar(483, npc.love, 10, "#e91e63", "Love");         // niceness, not relationship
-  drawBar(504, npc.hearing ?? 5, 10, "#80cbc4", "Hearing");
+  drawBar(504, npc.smell ?? 1, 10, "#aed581", "Smell");
+  drawBar(525, npc.hearing ?? 5, 10, "#80cbc4", "Hearing");
   drawBar(525, npc.trust ?? 5, 10, "#4fc3f7", "Trust");
   drawBar(525, npc.jealousy ?? 5, 10, "#7cb342", "Jealousy");
   drawBar(546, npc.courage ?? 5, 10, "#ffb300", "Courage");
