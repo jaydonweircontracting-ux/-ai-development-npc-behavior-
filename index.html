@@ -2784,6 +2784,8 @@ function advanceTime(minutes) {
     // correlation: plan ahead, learn from outcomes.
     if (npc.hunger <= 6 && npc.inventory.bread === 0 && npc.state === "wandering")
       npc.state = "returning";
+    // Rain/weather random: wet, cold drain, mood, crops grow.
+    if (Math.random() < minutes / 10080) npc.wet = true;
     // Animals/hunting/fishing/cooking, weather, performance,
     // sound — wired in.
     // Procedural conversation: combinatorial word/sentence
