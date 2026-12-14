@@ -5793,6 +5793,7 @@ const NEED_THOUGHTS = {
 };
 
 function think(npc, text, conversation = false) {
+  if (ffQueue > 0) return; // no text spam during skip
   // Real-time interval: bubbles never flash/stack, even in
   // fast-forward. Minimum 2.5 real seconds between thoughts.
   const now = performance.now();
