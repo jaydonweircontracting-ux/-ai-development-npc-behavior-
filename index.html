@@ -107,6 +107,8 @@ function ensureTraits(npc) {
 // A kind act softens the doer and warms the receiver.
 function kindAct(npc, other, strength = 1) {
   ensureTraits(npc);
+  npc.lastSocialContactAt = gameMinutes;
+  if (other && other !== npc) other.lastSocialContactAt = gameMinutes;
   // Evil sticks: the more evil someone is, the less one kind act
   // or friendly talk softens them. Super-evil (8-10) barely moves
   // from talk; real change needs repeated real kindness over time.
@@ -129,6 +131,8 @@ function kindAct(npc, other, strength = 1) {
 // A cruel act hardens the doer and hurts/scares the victim.
 function cruelAct(npc, other, strength = 1) {
   ensureTraits(npc);
+  npc.lastSocialContactAt = gameMinutes;
+  if (other && other !== npc) other.lastSocialContactAt = gameMinutes;
   // Cruelty hardens faster than kindness softens.
   npc.evil = clampBar(npc.evil + 0.5 * strength);
   npc.empathy = Math.max(0, npc.empathy - 0.25 * strength);
@@ -559,6 +563,12 @@ function reactToEvent(person, actor, victim, kind, strength = 1, opts = {}) {
   w.freeze += Math.max(0, person.fear - 7) * 0.4;
   w.attack += Math.max(0, person.evil - 4) * 0.45;
   w.confront += Math.max(0, person.evil - 4) * 0.2;
+  const relationshipTrust = person.relationships?.[actor.id]?.trust ??
+                            person.relationships?.[actor.id]?.value ?? 5;
+  w.flee += Math.max(0, 5 - relationshipTrust) * 0.16;
+  w.attack += Math.max(0, 3 - relationshipTrust) * 0.12;
+  w.forgive += Math.max(0, relationshipTrust - 6) * 0.16;
+  w.calm += Math.max(0, relationshipTrust - 6) * 0.12;
   w.forgive += Math.max(0, person.love - 4) * 0.45 +
     Math.max(0, (person.empathy ?? 5) - 5) * 0.25;
   w.protect += Math.max(0, person.love - 4) * 0.3;
@@ -2097,8 +2107,20 @@ function lifeTick(npc, minutes) {
   add(1, () => { think(npc, "What was that noise?! 😨");
                  npc.fear = Math.min(10, npc.fear + 0.6);
                  npc.safety = Math.max(1, (npc.safety ?? 10) - 0.5); });
-  add(1, () => { const m = npc.memories[Math.floor(Math.random() * npc.memories.length)];
-                 if (m) think(npc, `Remembering: ${m.text}`); });
+  add(1, () => {
+    if (!npc.memories.length) return;
+    // Better memory makes older events more likely to return to mind;
+    // emotionally charged events are more memorable for everyone.
+    const quality = Math.max(1, Math.min(10, npc.memoryQ ?? 5));
+    const pool = npc.memories.slice(-Math.max(8, Math.round(8 + quality * 5)));
+    const weighted = [];
+    for (const m of pool) {
+      const charged = /killed|hurt|baby|born|died|threat|home|love|forgive|stole/i.test(m.text) ? 3 : 1;
+      for (let n = 0; n < charged; n++) weighted.push(m);
+    }
+    const m = weighted[Math.floor(Math.random() * weighted.length)];
+    if (m) think(npc, `Remembering: ${m.text}`);
+  });
   if (baby) add(3, () => { think(npc, `Playing with ${baby.name} 😄`);
     baby.feeling = Math.min(10, baby.feeling + 0.6);
     npc.feeling = Math.min(10, npc.feeling + 0.4);
