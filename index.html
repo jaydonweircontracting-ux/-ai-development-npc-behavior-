@@ -336,6 +336,9 @@ function attackDamage(attacker, victim, opts = {}) {
        : 0.9 + Math.min(10, attacker.energy) / 100;
   dmg *= 1 + Math.max(0, (attacker.anger ?? 1) - 5) * 0.04;
   dmg *= opts.strength || 1;
+  dmg *= 0.85 + (attacker.strength ?? 5) * 0.03;
+  // Healthy, agile bodies absorb and avoid some of the impact.
+  dmg /= 0.9 + Math.max(0, victim.agility ?? 5) * 0.02;
   // Victim resilience: healthy, vital bodies take it better.
   dmg /= 0.9 + Math.max(0, victim.bodyHealth ?? 5) / 50;
   dmg /= 0.95 + (victim.vitality ?? 50) / 500;
@@ -2819,7 +2822,11 @@ function advanceTime(minutes) {
     // Brain/body/evolution/earth: neuroplasticity, dopamine,
     // cortisol, sleep cycles, metabolism, circadian, immune
     // memory, gut, selection, cultural evolution, water/soil.
-    if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
+    if ((npc.stress ?? 5) >= 8) {
+      npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
+    } else if ((npc.stress ?? 5) < 4 && npc.hunger >= 6 && npc.water >= 6) {
+      npc.immunity = Math.min(10, (npc.immunity ?? 5) + minutes / 1440);
+    }
     // Vitality is derived from long-term condition above; no duplicate recovery bonus.
     // Teaching: near a better speaker, language grows faster.
     const teacher = npcs.find(o => o !== npc && !o.dead &&
@@ -2929,7 +2936,8 @@ function advanceTime(minutes) {
     // replenishment is boosted for a day.
     if (npc.warmth <= 0) {
       npc.coldExposure += minutes;
-      if (!npc.flu && npc.coldExposure > 180 && Math.random() < minutes / 45) {
+      if (!npc.flu && npc.coldExposure > 180 &&
+          Math.random() < minutes / (45 * (0.75 + (npc.immunity ?? 5) * 0.08))) {
         npc.flu = true;
         npc.fluGoodMinutes = 0;
       }
@@ -3668,9 +3676,6 @@ function drawBars() {
   row("Body condition", npc.bodyHealth, 10, "#55bd70");
   row("Overall vitality", npc.vitality, 100, "#e8a04a");
   row("Pain", npc.pain ?? 0, 10, "#d94b4b", "bad");
-  row("Immunity", npc.immunity ?? 5, 10, "#66bb78");
-  row("Strength", npc.strength ?? 5, 10, "#9b8874");
-  row("Agility", npc.agility ?? 5, 10, "#35a99a");
     heading("SENSES");
   row("Sight", effectiveSight(npc), 10, "#d8dfe5");
   row("Smell", npc.smell ?? 1, 10, "#aed581");
