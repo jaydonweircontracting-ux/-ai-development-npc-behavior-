@@ -2470,8 +2470,10 @@ function advanceTime(minutes) {
     // while well fed.
     const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 480 : 240) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
-    // Food and water use separate survival clocks: one water point lasts about 3 game-hours, food about 4.
-    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 180);
+    // Food and water use separate clocks. Infants consume both more slowly.
+    const waterMinutesPerPoint = npcAge(npc) < 2 ? 240 : 180;
+    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint,
+                                npc.water * waterMinutesPerPoint);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
     npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 240 : 180));
