@@ -349,6 +349,7 @@ function hitNpc(attacker, victim, opts = {}) {
   const dmg = attackDamage(attacker, victim, opts);
   if (dmg <= 0) return null;
   victim.health = Math.max(0, victim.health - dmg);
+  victim.pain = Math.min(10, (victim.pain || 0) + dmg * 1.8);
   const dx = victim.x - attacker.x, dy = victim.y - attacker.y;
   const d = Math.hypot(dx, dy) || 0.01;
   victim.x = Math.max(0.02, Math.min(9.9, victim.x + dx / d * 0.03));
@@ -1319,6 +1320,16 @@ function makeNpc(id, x, y, ageYears, gender) {
     ageDays: Math.max(0, (ageYears - 1) * 12),
     gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
     language: 0,   // first people can't talk: words are learned
+    strength: 4 + Math.random() * 5,
+    agility: 4 + Math.random() * 5,
+    immunity: 4 + Math.random() * 5,
+    memoryQ: 3 + Math.random() * 7,
+    creativity: 1 + Math.random() * 9,
+    courage: 1 + Math.random() * 9,
+    stress: 2 + Math.random() * 2,
+    pain: 0, smell: 1,
+    wrath: rollTrait10(), envy: rollTrait10(),
+    gluttony: rollTrait10(), sloth: rollTrait10(), jealousy: 1,
     wellFedUntil: 0 };
 }
 
@@ -2809,7 +2820,7 @@ function advanceTime(minutes) {
     // cortisol, sleep cycles, metabolism, circadian, immune
     // memory, gut, selection, cultural evolution, water/soil.
     if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
-    if (npc.hunger >= 8 && npc.water >= 8) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
+    // Vitality is derived from long-term condition above; no duplicate recovery bonus.
     // Teaching: near a better speaker, language grows faster.
     const teacher = npcs.find(o => o !== npc && !o.dead &&
       o.language > npc.language + 10 &&
@@ -2940,6 +2951,8 @@ function advanceTime(minutes) {
         npc.fluGoodMinutes = Math.max(0, npc.fluGoodMinutes - minutes);
       }
     }
+    // Pain eases gradually after injury rather than disappearing at once.
+    npc.pain = Math.max(0, (npc.pain || 0) - minutes / 360);
     // Energy: full on waking, drains through the day, refills in
     // sleep up to the cap (lower if he stayed up too long).
     if (npc.state === "sleeping") {
@@ -6220,10 +6233,11 @@ function drawMemoriesPanel(w, h) {
     // Relationship bar 1-10, with room reserved for longer surnames.
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(x + 166, ly + 1, 88, 9);
-    ctx.fillStyle = r.value >= 7 ? "#35d435" : r.value >= 4 ? "#f2c531" : "#d64545";
-    ctx.fillRect(x + 166, ly + 1, 88 * r.value / 10, 9);
+    const relationship = Math.max(1, Math.min(10, Number(r.value) || 1));
+    ctx.fillStyle = relationship >= 7 ? "#35b96b" : relationship >= 4 ? "#e0b33e" : "#d64545";
+    ctx.fillRect(x + 166, ly + 1, 88 * relationship / 10, 9);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(`${Math.round(r.value)}/10`, x + 260, ly, 38);
+    ctx.fillText(relationship.toFixed(1) + "/10", x + 260, ly, 38);
     ly += 18;
   }
   ly += 8;
