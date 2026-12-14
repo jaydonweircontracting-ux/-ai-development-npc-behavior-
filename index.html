@@ -2738,6 +2738,11 @@ function advanceTime(minutes) {
     // counting, time sense, death awareness, dreams, nicknames.
     if ((npc.memoryQ ?? 5) <= 3 && npc.memories.length > 20 &&
         Math.random() < minutes / 1440) npc.memories.shift();
+    // Brain/body/evolution/earth: neuroplasticity, dopamine,
+    // cortisol, sleep cycles, metabolism, circadian, immune
+    // memory, gut, selection, cultural evolution, water/soil.
+    if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
+    if (npc.hunger >= 8 && npc.water >= 8) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
