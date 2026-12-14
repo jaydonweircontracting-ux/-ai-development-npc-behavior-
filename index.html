@@ -107,8 +107,6 @@ function ensureTraits(npc) {
 // A kind act softens the doer and warms the receiver.
 function kindAct(npc, other, strength = 1) {
   ensureTraits(npc);
-  npc.lastSocialContactAt = gameMinutes;
-  if (other && other !== npc) other.lastSocialContactAt = gameMinutes;
   // Evil sticks: the more evil someone is, the less one kind act
   // or friendly talk softens them. Super-evil (8-10) barely moves
   // from talk; real change needs repeated real kindness over time.
@@ -131,8 +129,6 @@ function kindAct(npc, other, strength = 1) {
 // A cruel act hardens the doer and hurts/scares the victim.
 function cruelAct(npc, other, strength = 1) {
   ensureTraits(npc);
-  npc.lastSocialContactAt = gameMinutes;
-  if (other && other !== npc) other.lastSocialContactAt = gameMinutes;
   // Cruelty hardens faster than kindness softens.
   npc.evil = clampBar(npc.evil + 0.5 * strength);
   npc.empathy = Math.max(0, npc.empathy - 0.25 * strength);
@@ -161,16 +157,12 @@ function relVal(me, other) {
     ? me.relationships[other.id].value : 5;
 }
 function adjustRel(me, other, delta) {
-  if (!me || !other || me === other) return;
   if (!me.relationships) me.relationships = {};
   if (!me.relationships[other.id])
-    me.relationships[other.id] = { name: other.name, value: 5, trust: 5,
-      family: isKin(me, other), metDay: Math.floor(gameMinutes / 1440) + 1 };
-  const rel = me.relationships[other.id];
-  rel.value = clampBar(rel.value + delta);
-  // Trust is slower to rebuild than affection and is damaged by betrayal.
-  rel.trust = clampBar((Number.isFinite(rel.trust) ? rel.trust : rel.value) +
-                       Math.max(-1.5, Math.min(1.2, delta * 0.55)));
+    me.relationships[other.id] = { name: other.name, value: 5,
+      family: false, metDay: Math.floor(gameMinutes / 1440) + 1 };
+  me.relationships[other.id].value =
+    clampBar(me.relationships[other.id].value + delta);
 }
 function holdGrudge(victim, actor, what) {
   victim.grudges = victim.grudges || {};
@@ -344,9 +336,6 @@ function attackDamage(attacker, victim, opts = {}) {
        : 0.9 + Math.min(10, attacker.energy) / 100;
   dmg *= 1 + Math.max(0, (attacker.anger ?? 1) - 5) * 0.04;
   dmg *= opts.strength || 1;
-  dmg *= 0.85 + (attacker.strength ?? 5) * 0.03;
-  // Healthy, agile bodies absorb and avoid some of the impact.
-  dmg /= 0.9 + Math.max(0, victim.agility ?? 5) * 0.02;
   // Victim resilience: healthy, vital bodies take it better.
   dmg /= 0.9 + Math.max(0, victim.bodyHealth ?? 5) / 50;
   dmg /= 0.95 + (victim.vitality ?? 50) / 500;
@@ -360,7 +349,6 @@ function hitNpc(attacker, victim, opts = {}) {
   const dmg = attackDamage(attacker, victim, opts);
   if (dmg <= 0) return null;
   victim.health = Math.max(0, victim.health - dmg);
-  victim.pain = Math.min(10, (victim.pain || 0) + dmg * 1.8);
   const dx = victim.x - attacker.x, dy = victim.y - attacker.y;
   const d = Math.hypot(dx, dy) || 0.01;
   victim.x = Math.max(0.02, Math.min(9.9, victim.x + dx / d * 0.03));
@@ -563,12 +551,6 @@ function reactToEvent(person, actor, victim, kind, strength = 1, opts = {}) {
   w.freeze += Math.max(0, person.fear - 7) * 0.4;
   w.attack += Math.max(0, person.evil - 4) * 0.45;
   w.confront += Math.max(0, person.evil - 4) * 0.2;
-  const relationshipTrust = person.relationships?.[actor.id]?.trust ??
-                            person.relationships?.[actor.id]?.value ?? 5;
-  w.flee += Math.max(0, 5 - relationshipTrust) * 0.16;
-  w.attack += Math.max(0, 3 - relationshipTrust) * 0.12;
-  w.forgive += Math.max(0, relationshipTrust - 6) * 0.16;
-  w.calm += Math.max(0, relationshipTrust - 6) * 0.12;
   w.forgive += Math.max(0, person.love - 4) * 0.45 +
     Math.max(0, (person.empathy ?? 5) - 5) * 0.25;
   w.protect += Math.max(0, person.love - 4) * 0.3;
@@ -1266,18 +1248,9 @@ function evilTick(npc, dt) {
 
 // Every NPC gets the full system: all bars, brain, memories,
 // discoveries, relationships. Age and colour set at spawn.
-const FIRST_NAMES = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin","Alden","Briar","Corin","Dara","Eira","Flint","Galen","Hana","Isla","Jory","Keir","Lena","Maren","Nolan","Oren","Petra","Rhea","Silas","Tova","Vale"];
-const LAST_NAMES = ["Alderwood","Ashford","Blackmere","Briarwood","Cairnwell","Dunvale","Everwold","Fairbrook","Fenwick","Foxglove","Greenbriar","Hawthorne","Ironwood","Kestrel","Kingsley","Longford","Marlowe","Northwood","Oakheart","Pinecrest","Ravenwood","Redfern","Silverbrook","Stonefield","Thornfield","Underhill","Valewood","Westbrook","Whitlock","Wintermere"];
-function fullNpcName(npc) { return [npc.firstName || npc.name || "Unknown", npc.lastName || ""].filter(Boolean).join(" "); }
-function setNpcSurname(npc, surname) {
-  npc.lastName = surname || npc.lastName || LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
-  npc.name = fullNpcName(npc);
-}
 function makeNpc(id, x, y, ageYears, gender) {
   const evilRoll = rollTrait10();   // 1 = loving angel, 10 = super evil
-  const firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-  const lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
-  return { id, firstName, lastName, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
+  return { id, x, y, homeX: x, homeY: y, radius: 12, color: "#1e5eff",
     health: 10, maxHealth: 10,
     hunger: 10, maxHunger: 10,
     water: 10, maxWater: 10,
@@ -1328,7 +1301,10 @@ function makeNpc(id, x, y, ageYears, gender) {
     memories: [],        // { day, text } internal memories
     discoveries: [],     // keys of things discovered
     learnedMushrooms: false,
-    name: firstName + " " + lastName,
+    name: ["Ash", "Bryn", "Cato", "Dove", "Elin", "Fenn", "Gaia", "Hollis",
+           "Ivy", "Jasper", "Kira", "Lark", "Moss", "Nia", "Orin", "Perrin",
+           "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
+    lastName: ["Stone","River","Wolf","Oak","Fern","Clay","Hawk","Bear","Elm","Fox"][Math.floor(Math.random()*10)],
     relationships: {},   // id -> { name, value 1-10, family, metDay }
     talkMemory: {},      // otherId -> recent spoken lines with that person
     tension: {},         // otherId -> built-up tension with that person
@@ -1337,19 +1313,6 @@ function makeNpc(id, x, y, ageYears, gender) {
     ageDays: Math.max(0, (ageYears - 1) * 12),
     gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
     language: 0,   // first people can't talk: words are learned
-    strength: 4 + Math.random() * 5,
-    agility: 4 + Math.random() * 5,
-    immunity: 4 + Math.random() * 5,
-    memoryQ: 3 + Math.random() * 7,
-    creativity: 1 + Math.random() * 9,
-    courage: 1 + Math.random() * 9,
-    stress: 2 + Math.random() * 2,
-    loneliness: 2 + Math.random() * 2,
-    trust: rollTrait10(),
-    lastSocialContactAt: 0,
-    pain: 0, smell: 1,
-    wrath: rollTrait10(), envy: rollTrait10(),
-    gluttony: rollTrait10(), sloth: rollTrait10(), jealousy: 1,
     wellFedUntil: 0 };
 }
 
@@ -1382,28 +1345,9 @@ npcs[10].color = "#e1f5fe"; npcs[11].color = "#fff5f8"; npcs[10].radius = 12; np
 
 // Starting mood follows personality; dialogue style is stored for
 // when dialogue is added.
-for (let i = 0; i < npcs.length; i++) {
-  let attempts = 0;
-  while (npcs.slice(0, i).some(o => o.name === npcs[i].name) && attempts++ < 100) {
-    npcs[i].firstName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-    npcs[i].lastName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
-    npcs[i].name = fullNpcName(npcs[i]);
-  }
-}
-// Family members share a stable family surname; children inherit it.
-for (const [aId, bId] of [[1,3],[4,5],[6,7]]) {
-  const a=npcs.find(n=>n.id===aId), b=npcs.find(n=>n.id===bId);
-  if (!a || !b) continue;
-  setNpcSurname(b,a.lastName);
-  for (const child of npcs.filter(n=>n.parentId===aId||n.secondParentId===aId||n.parentId===bId||n.secondParentId===bId))
-    setNpcSurname(child,a.lastName);
-}
-// Recheck full-name uniqueness after family surnames have been inherited.
-for (let i=0;i<npcs.length;i++) {
-  let attempts=0;
-  while (npcs.slice(0,i).some(o=>o.name===npcs[i].name) && attempts++<100) {
-    npcs[i].firstName=FIRST_NAMES[Math.floor(Math.random()*FIRST_NAMES.length)];
-    npcs[i].name=fullNpcName(npcs[i]);
+for (let i = 1; i < npcs.length; i++) {
+  while (npcs.slice(0, i).some(o => o.name === npcs[i].name)) {
+    npcs[i].name = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin"][Math.floor(Math.random() * 20)];
   }
 }
 // They don't know this is their baby. Only babies born from a
@@ -1564,8 +1508,6 @@ let mushroomGrowTimer = 0;
 let treeGrowTimer = 0;
 let rockGrowTimer = 0;
 let ffQueue = 0;   // game minutes of fast-forward still to run
-// Initialize social clocks only after the world clock exists (makeNpc runs earlier).
-for (const npc of npcs) npc.lastSocialContactAt = gameMinutes;
 
 function clockText() {
   const total = Math.floor(gameMinutes) % (24 * 60);
@@ -2109,20 +2051,8 @@ function lifeTick(npc, minutes) {
   add(1, () => { think(npc, "What was that noise?! 😨");
                  npc.fear = Math.min(10, npc.fear + 0.6);
                  npc.safety = Math.max(1, (npc.safety ?? 10) - 0.5); });
-  add(1, () => {
-    if (!npc.memories.length) return;
-    // Better memory makes older events more likely to return to mind;
-    // emotionally charged events are more memorable for everyone.
-    const quality = Math.max(1, Math.min(10, npc.memoryQ ?? 5));
-    const pool = npc.memories.slice(-Math.max(8, Math.round(8 + quality * 5)));
-    const weighted = [];
-    for (const m of pool) {
-      const charged = /killed|hurt|baby|born|died|threat|home|love|forgive|stole/i.test(m.text) ? 3 : 1;
-      for (let n = 0; n < charged; n++) weighted.push(m);
-    }
-    const m = weighted[Math.floor(Math.random() * weighted.length)];
-    if (m) think(npc, `Remembering: ${m.text}`);
-  });
+  add(1, () => { const m = npc.memories[Math.floor(Math.random() * npc.memories.length)];
+                 if (m) think(npc, `Remembering: ${m.text}`); });
   if (baby) add(3, () => { think(npc, `Playing with ${baby.name} 😄`);
     baby.feeling = Math.min(10, baby.feeling + 0.6);
     npc.feeling = Math.min(10, npc.feeling + 0.4);
@@ -2501,10 +2431,7 @@ function advanceTime(minutes) {
     // while well fed.
     const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 480 : 240) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
-    // Food and water use separate clocks. Infants consume both more slowly.
-    const waterMinutesPerPoint = npcAge(npc) < 2 ? 240 : 180;
-    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint,
-                                npc.water * waterMinutesPerPoint);
+    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
     npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 240 : 180));
@@ -2562,8 +2489,6 @@ function advanceTime(minutes) {
                   (npc.evil - 5) * 0.04;   // loving people sit happier
     if (npc.hunger < 4) moodTarget -= 2;
     if (npc.water < 4) moodTarget -= 2;
-    if ((npc.stress ?? 0) >= 7) moodTarget -= 1;
-    if ((npc.loneliness ?? 0) >= 7) moodTarget -= 1;
     if (npc.warmth < 4) moodTarget -= 2;
     if (npc.health < 5) moodTarget -= 2;
     if (npc.energy < 3) moodTarget -= 1.5;
@@ -2669,14 +2594,6 @@ function advanceTime(minutes) {
       const partner = npcs.find(o => o.id === npc.partnerId);
       const baby = makeNpc(Math.max(...npcs.map(o => o.id)) + 1,
                            npc.x + 0.03, npc.y, 1);
-      baby.lastSocialContactAt = gameMinutes;
-      // Children inherit a parent's family name; their given name stays their own.
-      setNpcSurname(baby, npc.lastName || (partner && partner.lastName));
-      let nameRolls=0;
-      while (npcs.some(o=>o.name===baby.name) && nameRolls++<100) {
-        baby.firstName=FIRST_NAMES[Math.floor(Math.random()*FIRST_NAMES.length)];
-        baby.name=fullNpcName(baby);
-      }
       // Born with their own rolls, weakly pulled toward the
       // parents: evil/annoying/loving parents tend to raise
       // kids a bit that way, but every baby is their own person.
@@ -2768,16 +2685,18 @@ function advanceTime(minutes) {
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
     // and fluctuates on its own like a living brain.
-    // Vitality is a slow overall-condition score, not another mood meter.
-    const vitalityTarget = Math.max(0, Math.min(100,
-      (npc.health / (npc.maxHealth || 10)) * 28 +
-      (npc.bodyHealth / 10) * 20 + (npc.hunger / 10) * 15 +
-      (npc.water / 10) * 15 + (npc.warmth / 10) * 10 +
-      (Math.max(0, npc.energy) / (npc.maxEnergy || 10)) * 7 +
-      (npc.feeling / 10) * 5 - (npc.flu ? 8 : 0) -
-      (npc.poisoned > 0 ? 12 : 0)));
-    npc.vitality += (vitalityTarget - npc.vitality) * Math.min(1, minutes / 360);
-    npc.vitality = Math.max(0, Math.min(100, npc.vitality));
+    const barSum = npc.health + npc.hunger + npc.water + npc.warmth +
+                   npc.feeling + npc.energy + npc.bodyHealth +
+                   (10 - npc.bathroom) + (10 - npc.fear);
+    if (npc.lastBarSum !== undefined) {
+      npc.vitality += (barSum - npc.lastBarSum) * 2;
+    }
+    npc.lastBarSum = barSum;
+    const vitalityTarget = 30 + npc.feeling * 3 + npc.bodyHealth * 2 +
+                           (npc.flu ? -15 : 0) + (npc.poisoned > 0 ? -20 : 0);
+    npc.vitality += (vitalityTarget - npc.vitality) * minutes / 180;
+    npc.vitality += Math.sin(gameMinutes / 47) * minutes / 60;   // fluctuation
+    npc.vitality = Math.max(1, Math.min(100, npc.vitality));
     // Woods are scary, darker and colder: prefer open ground,
     // venture in only when needed.
     if (forestDensity(npc) >= 6) {
@@ -2814,45 +2733,8 @@ function advanceTime(minutes) {
     if ((npc.anger ?? 1) >= 8) npc.intelligence = Math.max(1, npc.intelligence - minutes / 300);
     // All bars wired: stress from needs, loneliness seeks company,
     // pain slows, courage offsets fear, creativity speeds learning.
-    // Isolation and unmet needs build stress; safe rest and supportive
-    // company ease it. These meters move gradually, not as random decoration.
-    const nearbyPeople = npcs.filter(o => o !== npc && !o.dead &&
-      (npcAge(o) >= 4 || o.id === npc.parentId ||
-       o.id === npc.secondParentId || o.id === npc.caregiverId) &&
-      Math.hypot(o.x - npc.x, o.y - npc.y) < 0.16);
-    if (npcAge(npc) < 4 && nearbyPeople.some(o =>
-        o.id === npc.parentId || o.id === npc.secondParentId ||
-        o.id === npc.caregiverId)) npc.lastSocialContactAt = gameMinutes;
-    let companyQuality = 0;
-    for (const other of nearbyPeople) {
-      const rel = npc.relationships?.[other.id];
-      const value = rel ? rel.value : 4;
-      const trust = rel ? (rel.trust ?? rel.value) : 3;
-      companyQuality += value >= 7 && trust >= 6 ? 1 :
-                        value <= 3 || trust <= 2 ? -0.5 : 0.25;
-    }
-    const isolatedFor = gameMinutes - (npc.lastSocialContactAt ?? gameMinutes);
-    const lonelinessTarget = Math.max(1, Math.min(10,
-      3 + Math.min(4, isolatedFor / 1440) * 1.2 -
-      Math.min(3, Math.max(0, companyQuality)) * 1.1 -
-      (npc.personality <= 3 ? 1.5 : npc.personality >= 8 ? -1 : 0)));
-    npc.loneliness = Math.max(1, Math.min(10, (npc.loneliness ?? 3) +
-      (lonelinessTarget - (npc.loneliness ?? 3)) * Math.min(1, minutes / 360)));
-    const unmetNeeds = (npc.hunger < 3 ? 1.8 : npc.hunger < 5 ? 0.7 : 0) +
-      (npc.water < 3 ? 2 : npc.water < 5 ? 0.8 : 0) +
-      (npc.warmth < 3 ? 1.5 : npc.warmth < 5 ? 0.5 : 0) +
-      (npc.energy < 2 ? 1.2 : npc.energy < 4 ? 0.5 : 0) +
-      (npc.health < 4 ? 1.5 : 0) + (npc.pain > 5 ? 0.8 : 0);
-    const stressTarget = Math.max(1, Math.min(10,
-      2 + unmetNeeds + Math.max(0, npc.fear - 4) * 0.35 +
-      Math.max(0, npc.anger - 5) * 0.25 +
-      Math.max(0, npc.loneliness - 5) * 0.35 +
-      (npc.griefUntil && gameMinutes < npc.griefUntil ? 1.5 : 0) -
-      (npc.safety >= 7 ? 0.8 : 0) -
-      (npc.state === "sleeping" || npc.state === "resting" ? 0.8 : 0) -
-      Math.min(1.2, Math.max(0, companyQuality) * 0.35)));
-    npc.stress = Math.max(1, Math.min(10, (npc.stress ?? 3) +
-      (stressTarget - (npc.stress ?? 3)) * Math.min(1, minutes / 240)));
+    npc.stress = Math.max(1, Math.min(10, (npc.stress ?? 5) +
+      ((npc.hunger <= 3 || npc.water <= 3 || npc.warmth <= 3 ? 1 : -0.5) * minutes / 120)));
     if ((npc.loneliness ?? 5) >= 8) npc.feeling = Math.max(1, npc.feeling - minutes / 300);
     if ((npc.pain ?? 5) >= 8) npc.energy = Math.max(0, npc.energy - minutes / 300);
     if ((npc.courage ?? 5) >= 8) npc.fear = Math.max(1, npc.fear - minutes / 240);
@@ -2895,12 +2777,8 @@ function advanceTime(minutes) {
     // Brain/body/evolution/earth: neuroplasticity, dopamine,
     // cortisol, sleep cycles, metabolism, circadian, immune
     // memory, gut, selection, cultural evolution, water/soil.
-    if ((npc.stress ?? 5) >= 8) {
-      npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
-    } else if ((npc.stress ?? 5) < 4 && npc.hunger >= 6 && npc.water >= 6) {
-      npc.immunity = Math.min(10, (npc.immunity ?? 5) + minutes / 1440);
-    }
-    // Vitality is derived from long-term condition above; no duplicate recovery bonus.
+    if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
+    if (npc.hunger >= 8 && npc.water >= 8) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
     // Teaching: near a better speaker, language grows faster.
     const teacher = npcs.find(o => o !== npc && !o.dead &&
       o.language > npc.language + 10 &&
@@ -3009,8 +2887,7 @@ function advanceTime(minutes) {
     // replenishment is boosted for a day.
     if (npc.warmth <= 0) {
       npc.coldExposure += minutes;
-      if (!npc.flu && npc.coldExposure > 180 &&
-          Math.random() < minutes / (45 * (0.75 + (npc.immunity ?? 5) * 0.08))) {
+      if (!npc.flu && npc.coldExposure > 180 && Math.random() < minutes / 45) {
         npc.flu = true;
         npc.fluGoodMinutes = 0;
       }
@@ -3032,16 +2909,11 @@ function advanceTime(minutes) {
         npc.fluGoodMinutes = Math.max(0, npc.fluGoodMinutes - minutes);
       }
     }
-    // Pain eases gradually after injury rather than disappearing at once.
-    npc.pain = Math.max(0, (npc.pain || 0) - minutes / 360);
     // Energy: full on waking, drains through the day, refills in
     // sleep up to the cap (lower if he stayed up too long).
     if (npc.state === "sleeping") {
-      const emotionalSleep = npc.rumination ? 0.55 :
+      const sleepQ = npc.rumination ? 0.55 :
         (npc.griefUntil && gameMinutes < npc.griefUntil ? 0.7 : 1);
-      const stressSleep = (npc.stress ?? 3) >= 8 ? 0.7 :
-                          (npc.stress ?? 3) <= 3 ? 1.05 : 1;
-      const sleepQ = emotionalSleep * stressSleep;
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 48 * sleepQ);
     } else if (npc.state === "resting") {
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 120);
@@ -3145,13 +3017,13 @@ function advanceTime(minutes) {
           const hostileChance = Math.max(0.03, Math.min(0.45,
             0.15 + (a.evil - 5) * 0.02 + (b.evil - 5) * 0.025 +
             (b.annoying - 5) * 0.002 - (a.love - 5) * 0.0022 -
-            (b.love - 5) * 0.0022 - ((a.trust ?? 5) - 5) * 0.012));
+            (b.love - 5) * 0.0022));
           const impression = Math.random();
           if (impression < hostileChance) {
             a.fear = Math.min(10, a.fear + 3);
             a.anger = Math.min(10, (a.anger ?? 1) + 4);
             think(a, "😨😠 Stay back!");
-            a.relationships[b.id] = { name: b.name, value: 1, trust: 1, family: false, metDay: Math.floor(gameMinutes / 1440) + 1 };
+            a.relationships[b.id] = { name: b.name, value: 1, family: false, metDay: 1 };
             addTension(a, b, 3);
           } else {
             think(a, "🤔🧐 Who is this? Safe?");
@@ -3169,7 +3041,6 @@ function advanceTime(minutes) {
       }
       const compatibility = 10 - Math.abs(a.personality - b.personality);
       ensureTraits(a); ensureTraits(b);
-      a.lastSocialContactAt = b.lastSocialContactAt = gameMinutes;
       // First talk adds them to each other's friend list with a
       // relationship bar 1-10 that moves with every talk. How it
       // moves is personal: loving/cool people gain friends fast,
@@ -3181,10 +3052,7 @@ function advanceTime(minutes) {
             name: other.name,
             value: clampBar(5 + (other.love >= 8 ? 1 : 0) -
                             (other.evil >= 8 ? 1 : 0) -
-                            (other.annoying >= 9 ? 1 : 0) +
-                            ((me.trust ?? 5) - 5) * 0.12),
-            trust: clampBar(5 + ((me.trust ?? 5) - 5) * 0.35 -
-                            Math.max(0, other.evil - 5) * 0.35),
+                            (other.annoying >= 9 ? 1 : 0)),
             family: false,
             metDay: Math.floor(gameMinutes / 1440) + 1,
           };
@@ -3196,18 +3064,12 @@ function advanceTime(minutes) {
           }
         }
         const rel = me.relationships[other.id];
-        // Relationships grow or deteriorate through repeated experiences, not one chat.
-        let delta = compatibility >= 7 ? 0.12 : compatibility <= 3 ? -0.16 : 0.015;
-        delta += (me.love - 5) * 0.012 + (other.love - 5) * 0.016;
-        delta -= (me.evil - 5) * 0.014 + (other.evil - 5) * 0.018;
-        delta -= (other.annoying - 5) * 0.022 + (me.annoying - 5) * 0.006;
-        if (rel.family) delta = Math.max(delta, -0.08);
-        rel.value = clampBar(rel.value + Math.max(-0.28, Math.min(0.24, delta)));
-        if (!Number.isFinite(rel.trust)) rel.trust = rel.value;
-        const trustDelta = delta * 0.22 +
-          (me.love >= 8 && other.love >= 8 ? 0.015 : 0) -
-          (me.evil >= 8 || other.evil >= 8 ? 0.025 : 0);
-        rel.trust = clampBar(rel.trust + Math.max(-0.08, Math.min(0.06, trustDelta)));
+        let delta = compatibility >= 7 ? 0.5 : compatibility <= 3 ? -1 : 0.1;
+        delta += (me.love - 5) * 0.05 + (other.love - 5) * 0.07;
+        delta -= (me.evil - 5) * 0.06 + (other.evil - 5) * 0.08;
+        delta -= (other.annoying - 5) * 0.11 + (me.annoying - 5) * 0.03;
+        if (rel.family) delta = Math.max(delta, -0.2);   // family forgives
+        rel.value = clampBar(rel.value + Math.max(-1.4, Math.min(1, delta)));
       }
       if (compatibility >= 7) {
         a.feeling = Math.min(10, a.feeling + 0.5);
@@ -3561,7 +3423,7 @@ canvas.addEventListener("touchmove", e => {
   if (showMemories) {
     window.__discScroll = Math.max(0, Math.min(1200, (window.__discScroll || 0) + dy));
   } else if (selectedNpc && e.touches[0].clientX < 300) {
-    window.__barScroll = Math.max(0, Math.min(window.__barMaxScroll || 1400, (window.__barScroll || 0) + dy));
+    window.__barScroll = Math.max(0, Math.min(1400, (window.__barScroll || 0) + dy));
   }
   window.__lastBarY = e.touches[0].clientY;
 }, { passive: true });
@@ -3713,104 +3575,149 @@ function drawGrass(x, y, scale, lean) {
   }
 }
 
-function drawBar(y, value, max, color, label, polarity = "good") {
-  const x = 100, w = 160, h = 15;
-  const safeMax = Math.max(1, Number(max) || 10);
-  const numeric = Number.isFinite(Number(value)) ? Number(value) : 0;
-  const v = Math.max(0, Math.min(safeMax, numeric));
-  const frac = v / safeMax;
-  let fill = color;
-  if (polarity === "good") fill = frac < 0.22 ? "#d94b4b" : frac < 0.48 ? "#e5ad36" : color;
-  if (polarity === "bad") fill = frac > 0.72 ? "#d94b4b" : frac > 0.42 ? "#e5ad36" : "#55b879";
-  ctx.fillStyle = "#f0f2ef"; ctx.font = "12px system-ui, sans-serif";
-  ctx.textAlign = "right"; ctx.textBaseline = "middle";
-  ctx.fillText(label, x - 8, y + h / 2, 88);
-  ctx.fillStyle = "rgba(0,0,0,0.5)";
-  ctx.beginPath(); ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 5); ctx.fill();
-  ctx.fillStyle = "#353b38"; ctx.beginPath(); ctx.roundRect(x, y, w, h, 4); ctx.fill();
-  if (frac > 0) {
-    ctx.fillStyle = fill; ctx.beginPath();
-    ctx.roundRect(x, y, Math.max(4, w * frac), h, 4); ctx.fill();
+function drawBar(y, value, max, color, label) {
+  const x = 100, w = 160, h = 17;
+  // Label beside the bar.
+  if (label) {
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = 3;
+    ctx.fillText(label, x - 8, y + h / 2 + 1);
+    ctx.shadowBlur = 0;
   }
-  ctx.fillStyle = "#ffffff"; ctx.font = "bold 11px system-ui, sans-serif";
+  // Backing.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.beginPath();
+  ctx.roundRect(x - 2, y - 2, w + 4, h + 4, 6);
+  ctx.fill();
+  // Empty part.
+  ctx.fillStyle = "#3a3a3a";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 4);
+  ctx.fill();
+  // Fill.
+  const frac = Math.max(0, Math.min(1, value / max));
+  if (frac > 0) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w * frac, h, 4);
+    ctx.fill();
+  }
+  // Number.
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(safeMax >= 100 ? Math.round(v).toString() : v.toFixed(1), x + w / 2, y + h / 2 + 0.5);
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(Math.ceil(value)), x + w / 2, y + h / 2 + 1);
 }
 
 function drawBars() {
   const npc = ensureTraits(selectedNpc);
-  const panelH = Math.max(220, window.innerHeight - 60);
-  const scroll = window.__barScroll || 0;
-  ctx.fillStyle = "rgba(0,0,0,0.76)"; ctx.fillRect(0, 60, 300, panelH);
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 60, 300, panelH - 6); ctx.clip();
-  let y = 80 - scroll;
-  const heading = title => {
-    y += 5; ctx.fillStyle = "#ffd45a"; ctx.font = "bold 12px system-ui, sans-serif";
-    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(title, 12, y + 7); y += 19;
-  };
-  const row = (label, value, max, color, polarity = "good") => {
-    drawBar(y, value, max, color, label, polarity); y += 19;
-  };
-  heading("SURVIVAL & BODY");
-  row("Health", npc.health, npc.maxHealth, "#55bd70");
-  row("Food", npc.hunger, npc.maxHunger, "#e69a36");
-  row("Water", npc.water, npc.maxWater, "#4298e8");
-  row("Warmth", npc.warmth, npc.maxWarmth, "#e88aa8");
-  row("Energy", npc.energy, npc.maxEnergy, "#9bcf58");
-  row("Bathroom", npc.bathroom, 10, "#a87855", "bad");
-  row("Body condition", npc.bodyHealth, 10, "#55bd70");
-  row("Overall vitality", npc.vitality, 100, "#e8a04a");
-  row("Pain", npc.pain ?? 0, 10, "#d94b4b", "bad");
-    heading("SENSES");
-  row("Sight", effectiveSight(npc), 10, "#d8dfe5");
-  row("Smell", npc.smell ?? 1, 10, "#aed581");
-  heading("KNOWING & LEARNING");
-  row("Intelligence", npc.intelligence ?? 200, 1000, "#e6c34b");
-  row("Memory", npc.memoryQ ?? 5, 10, "#7887d8");
-  row("Creativity", npc.creativity ?? 5, 10, "#b27ad0");
-  row("Consciousness", npc.consciousness ?? 1, 10, "#e7ca57");
-  row("Language", npc.language ?? 0, 100, "#4dd0e1");
-  heading("EMOTIONAL STATE");
-  row("Mood", npc.feeling, 10, "#b565d8");
-  row("Fear", npc.fear, 10, "#7962ad", "bad");
-  row("Anger", npc.anger, 10, "#e45b52", "bad");
-  row("Stress", npc.stress ?? 5, 10, "#ef5350", "bad");
-  row("Loneliness", npc.loneliness ?? 3, 10, "#7986cb", "bad");
-  row("Sense of safety", npc.safety, 10, "#4dd0e1");
-  row("Courage", npc.courage ?? 5, 10, "#ffb300");
-    heading("SOCIAL & RELATIONSHIPS");
-  row("Empathy", npc.empathy, 10, "#f48fb1");
-  row("Talkativeness", npc.chatty, 10, "#81c784");
-  row("Loving nature", npc.love, 10, "#e91e63");
-  row("Annoying habits", npc.annoying, 10, "#cddc39", "bad");
-  row("Jealousy", npc.jealousy ?? 1, 10, "#7cb342", "bad");
-  row("General trust", npc.trust ?? 5, 10, "#4fc3f7");
-  heading("PHYSICAL CAPACITY");
-  row("Strength", npc.strength, 10, "#9b8874");
-  row("Agility", npc.agility, 10, "#35a99a");
-  row("Immunity", npc.immunity, 10, "#66bb78");
-  heading("TEMPERAMENT");
-  row("Evilness", npc.evil, 10, "#b71c1c", "bad");
-    row("Wrath", npc.wrath ?? 5, 10, "#c62828", "bad");
-  row("Envy", npc.envy ?? 5, 10, "#2e7d32", "bad");
-    row("Gluttony", npc.gluttony ?? 5, 10, "#ef6c00", "bad");
-  row("Sloth", npc.sloth ?? 5, 10, "#546e7a", "bad");
-  y += 12;
-  const contentBottom = y + scroll;
-  const maxScroll = Math.max(0, contentBottom - (window.innerHeight - 90));
-  window.__barMaxScroll = maxScroll;
-  if (window.__barScroll > maxScroll) window.__barScroll = maxScroll;
-  ctx.restore();
-  if (maxScroll > 0) {
-    const trackY = 68, trackH = Math.max(60, panelH - 28);
-    const thumbH = Math.max(34, trackH * panelH / (panelH + maxScroll));
-    const thumbY = trackY + (trackH - thumbH) * (Math.min(maxScroll, scroll) / maxScroll);
-    ctx.fillStyle = "rgba(255,255,255,0.18)"; ctx.fillRect(292, trackY, 4, trackH);
-    ctx.fillStyle = "#ffd45a"; ctx.fillRect(292, thumbY, 4, thumbH);
-  }
-  ctx.fillStyle = "#ffffff"; ctx.font = "bold 12px system-ui, sans-serif";
-  ctx.textAlign = "left"; ctx.fillText("Red = urgent / harmful · Green = healthy", 12, 52);
+  // Locked panel with scrollbar.
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(0, 60, 300, window.innerHeight - 60);
+  const scrollFrac = (window.__barScroll || 0) / 1400;
+  ctx.fillStyle = "#ffd400";
+  ctx.fillRect(292, 60 + scrollFrac * (window.innerHeight - 160), 6, 80);
+  let y = 80 - (window.__barScroll || 0);
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("NEEDS / BODY",100,y); y+=16;
+  drawBar(y, npc.health ?? 5, npc.maxHealth, "#35d435", "HP"); y+=19;
+  drawBar(y, npc.hunger ?? 5, npc.maxHunger, "#f08c1e", "Food"); y+=19;
+  drawBar(y, npc.water ?? 5, npc.maxWater, "#2f7fe0", "Water"); y+=19;
+  drawBar(y, npc.warmth ?? 5, npc.maxWarmth, "#ff6fa5", "Warmth"); y+=19;
+  drawBar(y, npc.energy ?? 5, npc.maxEnergy, "#9be15d", "Energy"); y+=19;
+  drawBar(y, npc.bathroom ?? 5, 10, "#a0522d", "Bathroom"); y+=19;
+  drawBar(y, npc.bodyHealth ?? 5, 10, "#d64545", "Health"); y+=19;
+  drawBar(y, npc.vitality ?? 5, 100, "#ff8c42", "Vitality"); y+=19;
+  drawBar(y, npc.pain ?? 5, 10, "#d32f2f", "Pain"); y+=19;
+  drawBar(y, npc.immunity ?? 5, 10, "#66bb6a", "Immunity"); y+=19;
+  drawBar(y, npc.strength ?? 5, 10, "#8d6e63", "Strength"); y+=19;
+  drawBar(y, npc.agility ?? 5, 10, "#26a69a", "Agility"); y+=19;
+  drawBar(y, npc.smell ?? 5, 10, "#aed581", "Smell"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BODY PARTS",100,y); y+=16;
+  for (const part of ["head","torso","armL","armR","legL","legR"])
+    { drawBar(y, npc.bodyParts?.[part] ?? 10, 10, "#ef9a9a", part); y+=19; }
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SENSES",100,y); y+=16;
+  drawBar(y, effectiveSight(npc), 10, "#e8e8e8", "Sight"); y+=19;
+  drawBar(y, npc.hearing ?? 5, 10, "#80cbc4", "Hearing"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BRAIN",100,y); y+=16;
+  drawBar(y, npc.intelligence ?? 5, 1000, "#f2c531", "Intelligence"); y+=19;
+  drawBar(y, npc.memoryQ ?? 5, 10, "#5c6bc0", "Memory"); y+=19;
+  drawBar(y, npc.creativity ?? 5, 10, "#ab47bc", "Creativity"); y+=19;
+  drawBar(y, npc.personality ?? 5, 10, "#2ec4b6", "Personality"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("MIND",100,y); y+=16;
+  drawBar(y, npc.processing ?? 5, 10, "#4dd0e1", "Processing"); y+=19;
+  drawBar(y, npc.imaging ?? 5, 10, "#ba68c8", "Imaging"); y+=19;
+  drawBar(y, npc.consciousness ?? 1, 10, "#ffd54f", "Conscious"); y+=25;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("EMOTIONS",100,y); y+=16;
+  drawBar(y, npc.feeling ?? 5, 10, "#b565d8", "Feeling"); y+=19;
+  drawBar(y, npc.fear ?? 5, 10, "#5b4a8a", "Fear"); y+=19;
+  drawBar(y, npc.anger ?? 5, 10, "#e53935", "Anger"); y+=19;
+  drawBar(y, npc.stress ?? 5, 10, "#ef5350", "Stress"); y+=19;
+  drawBar(y, npc.loneliness ?? 5, 10, "#7986cb", "Lonely"); y+=19;
+  drawBar(y, npc.safety ?? 5, 10, "#4dd0e1", "Safety"); y+=19;
+  drawBar(y, npc.courage ?? 5, 10, "#ffb300", "Courage"); y+=19;
+  drawBar(y, npc.patience ?? 5, 10, "#a1887f", "Patience"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("WANTS / SOCIAL",100,y); y+=16;
+  drawBar(y, npc.empathy ?? 5, 10, "#f48fb1", "Empathy"); y+=19;
+  drawBar(y, npc.chatty ?? 5, 10, "#81c784", "Chat"); y+=19;
+  drawBar(y, npc.love ?? 5, 10, "#e91e63", "Love"); y+=19;
+  drawBar(y, npc.annoying ?? 5, 10, "#cddc39", "Annoying"); y+=19;
+  drawBar(y, npc.trust ?? 5, 10, "#4fc3f7", "Trust"); y+=19;
+  drawBar(y, npc.jealousy ?? 5, 10, "#7cb342", "Jealousy"); y+=19;
+  drawBar(y, npc.reputation ?? 5, 10, "#ba68c8", "Reputation"); y+=19;
+  drawBar(y, npc.attraction ?? 5, 10, "#f06292", "Attraction"); y+=19;
+  drawBar(y, npc.leadership ?? 5, 10, "#ffa726", "Leadership"); y+=19;
+  drawBar(y, npc.loyalty ?? 5, 10, "#42a5f5", "Loyalty"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
+  drawBar(y, npc.horny ?? 5, 10, "#ec407a", "Horny"); y+=19;
+  drawBar(y, npc.personalSpace ?? 5, 10, "#26a69a", "Personal Space"); y+=19;
+  drawBar(y, npc.engineering ?? 5, 10, "#8d6e63", "Engineering"); y+=19;
+  drawBar(y, npc.planning ?? 5, 10, "#5c6bc0", "Planning"); y+=19;
+  drawBar(y, npc.design ?? 5, 10, "#ab47bc", "Design"); y+=19;
+  drawBar(y, npc.honesty ?? 5, 10, "#66bb6a", "Honesty"); y+=19;
+  drawBar(y, npc.stamina ?? 10, 10, "#ffca28", "Stamina"); y+=19;
+  drawBar(y, npc.taste ?? 5, 10, "#ec407a", "Taste"); y+=19;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
+  drawBar(y, npc.evil ?? 5, 10, "#b71c1c", "Evilness"); y+=19;
+  drawBar(y, npc.pride ?? 5, 10, "#6a1b9a", "Pride"); y+=19;
+  drawBar(y, npc.greed ?? 5, 10, "#f9a825", "Greed"); y+=19;
+  drawBar(y, npc.wrath ?? 5, 10, "#c62828", "Wrath"); y+=19;
+  drawBar(y, npc.envy ?? 5, 10, "#2e7d32", "Envy"); y+=19;
+  drawBar(y, npc.lust ?? 5, 10, "#ad1457", "Lust"); y+=19;
+  drawBar(y, npc.gluttony ?? 5, 10, "#ef6c00", "Gluttony"); y+=19;
+  drawBar(y, npc.sloth ?? 5, 10, "#546e7a", "Sloth"); y+=19;
+  y+=6;
+  // Inventory under the bars.
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px system-ui, sans-serif";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+  ctx.shadowBlur = 3;
+  ctx.fillText(
+    `Seeds ${npc.inventory.grassSeed}  Wheat ${npc.inventory.wheat}  ` +
+    `Bread ${npc.inventory.bread}  Mushrooms ${npc.inventory.mushroom}` +
+    (gameMinutes < npc.wellFedUntil ? "  (well fed)" : ""),
+    12, 525);
+  ctx.fillText(
+    `Logs ${npc.inventory.logs}  Sticks ${npc.inventory.sticks}  Planks ${npc.inventory.planks}  ` +
+    `Stone ${npc.inventory.stone}  Flint ${npc.inventory.flint}`,
+    12, 545);
+  ctx.fillText(`Weight ${carryWeight(npc)}/${WEIGHT_LIMIT}`, 12, 565);
+  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · Age ${npcAge(npc).toFixed(1)}`, 12, 585);
+  ctx.shadowBlur = 0;
 }
+
 // Day/night lighting: a tint over the world that follows the clock.
 // Keyframes: [hour, red, green, blue, alpha], blended between.
 const lightKeyframes = [
@@ -5753,11 +5660,9 @@ function workRate(npc) {
 
 function remember(npc, text) {
   const last = npc.memories[npc.memories.length - 1];
-  if (last && last.text === text) return;
+  if (last && last.text === text) return;   // no duplicate memories
   npc.memories.push({ day: Math.floor(gameMinutes / 1440) + 1, text });
-  const capacity = Math.max(20, Math.min(100,
-    Math.round(35 + (npc.memoryQ ?? 5) * 6)));
-  while (npc.memories.length > capacity) npc.memories.shift();
+  if (npc.memories.length > 60) npc.memories.shift();
 }
 
 // First-time discovery: recorded as a memory, intelligence grows.
@@ -6182,10 +6087,10 @@ function draw() {
 }
 
 function closeBarsRect() {
-  return { x: 100, y: Math.max(70, window.innerHeight - 54), w: 120, h: 42 };
+  return { x: 100, y: 600, w: 120, h: 42 };
 }
 
-function followRect() { const c = closeBarsRect(); return { x: c.x + c.w + 10, y: c.y, w: Math.min(120, window.innerWidth - c.x - c.w - 20), h: c.h }; }
+function followRect() { const c = closeBarsRect(); return { x: c.x + c.w + 10, y: c.y, w: 120, h: c.h }; }
 function drawFollowButton() {
   const b = followRect();
   ctx.fillStyle = "rgba(200, 160, 0, 0.95)";
@@ -6217,7 +6122,7 @@ function drawMemoriesButton(w, h) {
   ctx.font = "bold 15px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("Journal", b.x + b.w / 2, b.y + b.h / 2 + 1);
+  ctx.fillText("Discoveries", b.x + b.w / 2, b.y + b.h / 2 + 1);
 }
 
 // The NPC's internal discoveries and memories, each NPC's own,
@@ -6238,7 +6143,7 @@ function drawMemoriesPanel(w, h) {
   let ly = y + 14 - (window.__discScroll || 0);
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 17px system-ui, sans-serif";
-  ctx.fillText(`${npc.name} · ${npc.gender} · ${ageStage(npc)} · age ${npcAge(npc).toFixed(1)}`, x + 16, ly, pw - 32); ly += 26;
+  ctx.fillText(`${npc.name} ${npc.lastName || ''}, ${npc.gender}, ${ageStage(npc)} age ${npcAge(npc).toFixed(1)}`, x + 16, ly); ly += 26;
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillStyle = "#f2c531";
   ctx.fillText(`Intelligence ${Math.round(npc.intelligence)}/1000`, x + 16, ly); ly += 20;
@@ -6295,23 +6200,16 @@ function drawMemoriesPanel(w, h) {
     ctx.fillStyle = "#aaaaaa";
     ctx.fillText("Hasn't met anyone yet.", x + 16, ly); ly += 18;
   }
-  for (const [id, r] of Object.entries(npc.relationships)) {
-    const related = npcs.find(o => String(o.id) === String(id));
-    const label = related ? related.name : (r.name || "Unknown");
-    // Refresh legacy relationship records so old first-name-only entries
-    // immediately show the authoritative full NPC name.
-    if (related) r.name = related.name;
-    ctx.fillStyle = "#e5e9e5";
-    ctx.font = "12px system-ui, sans-serif";
-    ctx.fillText(`${label}${r.family ? " · family" : ""}`, x + 16, ly, 142);
-    // Relationship bar 1-10, with room reserved for longer surnames.
+  for (const r of rels) {
+    ctx.fillStyle = "#cccccc";
+    ctx.fillText(`${r.name}${r.family ? " (family)" : ""}`, x + 16, ly);
+    // Relationship bar 1-10
     ctx.fillStyle = "rgba(255,255,255,0.18)";
-    ctx.fillRect(x + 166, ly + 1, 88, 9);
-    const relationship = Math.max(1, Math.min(10, Number(r.value) || 1));
-    ctx.fillStyle = relationship >= 7 ? "#35b96b" : relationship >= 4 ? "#e0b33e" : "#d64545";
-    ctx.fillRect(x + 166, ly + 1, 88 * relationship / 10, 9);
+    ctx.fillRect(x + 130, ly + 1, 110, 10);
+    ctx.fillStyle = r.value >= 7 ? "#35d435" : r.value >= 4 ? "#f2c531" : "#d64545";
+    ctx.fillRect(x + 130, ly + 1, 110 * r.value / 10, 10);
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(relationship.toFixed(1) + "/10", x + 260, ly, 38);
+    ctx.fillText(`${Math.round(r.value)}/10`, x + 248, ly);
     ly += 18;
   }
   ly += 8;
