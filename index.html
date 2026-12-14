@@ -1330,6 +1330,14 @@ const npcs = [
   makeNpc(10, 0.3 + Math.random() * 0.4, 0.4 + Math.random() * 0.2, 1),
 ];
 npcs[2].color = "#ff5fa2";
+// Kids belong to couples: man+female parents for each child.
+npcs[0].partnerId = 3; npcs[2].partnerId = 1;
+npcs[1].parentId = 3; npcs[1].secondParentId = 1;
+npcs[3].partnerId = 5; npcs[4].partnerId = 4;
+npcs[7].parentId = 5; npcs[7].secondParentId = 4;
+npcs[5].partnerId = 7; npcs[6].partnerId = 6;
+npcs[8].parentId = 7; npcs[8].secondParentId = 6;
+npcs[9].parentId = 3; npcs[9].secondParentId = 1;
 
 // Starting mood follows personality; dialogue style is stored for
 // when dialogue is added.
