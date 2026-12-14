@@ -2790,7 +2790,7 @@ function advanceTime(minutes) {
     // Small collision: push apart if overlapping.
     for (const o of npcs) if (o !== npc && !o.dead) {
       const dx = npc.x - o.x, dy = npc.y - o.y, d = Math.hypot(dx, dy);
-      if (d > 0 && d < 0.08) { npc.x += dx / d * 0.005; npc.y += dy / d * 0.005; }
+      if (d > 0 && d < 0.12) { npc.x += dx / d * 0.01; npc.y += dy / d * 0.01; }
     }
     // Rain/weather random: wet, cold drain, mood, crops grow.
     if (Math.random() < minutes / 10080) npc.wet = true;
