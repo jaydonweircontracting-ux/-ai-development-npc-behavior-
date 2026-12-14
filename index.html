@@ -154,6 +154,8 @@ function makeNpc(id, x, y, ageYears, gender) {
            "Ivy", "Jasper", "Kira", "Lark", "Moss", "Nia", "Orin", "Perrin",
            "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
     relationships: {},   // id -> { name, value 1-10, family, metDay }
+    talkMemory: {},      // otherId -> recent spoken lines with that person
+    commLog: [],         // who said what, for building on past talks
     ageDays: Math.max(0, (ageYears - 1) * 12),
     gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
     language: 0,   // first people can't talk: words are learned
@@ -456,75 +458,268 @@ function drawFastForward(w) {
 // now — needs, discoveries, memories, the baby, plans — and
 // evolve as they go. No looped greetings: each pair remembers
 // recent topics and moves on to new ones.
-const conversationHistory = {};
-function conversationLines(a, b, relAB) {
-  // Grown NPCs remember what was said and build new conversations
-  // to learn more from it.
-  if (npcAge(a) >= 18 && a.commLog && a.commLog.length &&
-      Math.random() < 0.3) {
-    const past = a.commLog[a.commLog.length - 1];
-    return [`You said "${past.heard}" before. Tell me more about that`,
-            `Yes. I have been thinking about it too. Let us learn together`];
+// --- Per-pair conversation memory -------------------------------------
+// Each NPC remembers what they recently said to each specific person
+// (and what was said back), so nobody says "hey" twice in a row to
+// the same face or repeats the same line back-to-back. A fresh
+// greeting is fine again after a long gap, like real people.
+// Bounded: last 80 lines per pair, pruned after 2 game days.
+const GREET_WINDOW = 8 * 60;      // no re-greeting within 8 game hours
+const REPEAT_WINDOW = 12 * 60;    // no exact repeat line within 12 hours
+const TALK_MEMORY_KEEP = 2 * 1440;
+const TALK_MEMORY_CAP = 80;
+function normLine(t) { return String(t).toLowerCase().replace(/\s+/g, " ").trim(); }
+function isGreetingLine(text, kind) {
+  if (kind === "greeting") return true;
+  return /^(hey|hi|hello|morning|good morning|good evening)\b/.test(normLine(text));
+}
+function ensureTalkMemory(npc) {
+  if (!npc.talkMemory || typeof npc.talkMemory !== "object") npc.talkMemory = {};
+  if (!Array.isArray(npc.commLog)) npc.commLog = [];
+  return npc.talkMemory;
+}
+function pairTalkMemory(me, other) {
+  const all = ensureTalkMemory(me);
+  let mem = all[other.id];
+  if (!mem || !Array.isArray(mem.lines)) {
+    mem = all[other.id] = { lines: [], lastTalkAt: -Infinity,
+                            lastGreetAt: -Infinity, lastKind: null, lastKindAt: -Infinity };
   }
+  const cutoff = gameMinutes - TALK_MEMORY_KEEP;
+  mem.lines = mem.lines.filter(l => l.t >= cutoff).slice(-TALK_MEMORY_CAP);
+  return mem;
+}
+function recordSpoken(me, other, text, kind) {
+  if (!me || !other || me === other || !text) return;
+  const greet = isGreetingLine(text, kind);
+  for (const [owner, who] of [[me, "me"], [other, "them"]]) {
+    const mem = pairTalkMemory(owner, owner === me ? other : me);
+    mem.lines.push({ t: gameMinutes, who, text, kind: kind || "talk" });
+    if (mem.lines.length > TALK_MEMORY_CAP) mem.lines.shift();
+    mem.lastTalkAt = gameMinutes;
+    if (greet) mem.lastGreetAt = gameMinutes;
+    if (kind) { mem.lastKind = kind; mem.lastKindAt = gameMinutes; }
+  }
+}
+function recentlySaidTo(me, other, text, window = REPEAT_WINDOW) {
+  const mem = pairTalkMemory(me, other);
+  const n = normLine(text);
+  return mem.lines.some(l => gameMinutes - l.t < window && normLine(l.text) === n);
+}
+function greetedRecently(me, other) {
+  return gameMinutes - pairTalkMemory(me, other).lastGreetAt < GREET_WINDOW;
+}
+// Pick a line this person hasn't heard from anyone in the pair
+// recently, and never a fresh greeting if we already greeted them.
+// If every variant was used, take the least-recently-used one.
+function pickFreshLine(me, other, candidates) {
+  const list = (Array.isArray(candidates) ? candidates : [candidates]).filter(Boolean);
+  if (!list.length) return "";
+  const noGreet = greetedRecently(me, other)
+    ? list.filter(t => !isGreetingLine(t)) : list;
+  const pool = noGreet.length ? noGreet : list;
+  const fresh = pool.filter(t => !recentlySaidTo(me, other, t));
+  if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];
+  const mem = pairTalkMemory(me, other);
+  let best = pool[0], bestT = Infinity;
+  for (const t of pool) {
+    const last = Math.max(-Infinity,
+      ...mem.lines.filter(l => normLine(l.text) === normLine(t)).map(l => l.t));
+    if (last < bestT) { bestT = last; best = t; }
+  }
+  return best;
+}
+// Say something TO a specific person: remembered by both, repeats
+// and double-greetings filtered. Variants: pass an array.
+function sayTo(me, other, textOrVariants, kind) {
+  if (!other || me === other) { think(me, Array.isArray(textOrVariants) ? textOrVariants[0] : textOrVariants, true); return; }
+  const text = pickFreshLine(me, other, textOrVariants);
+  recordSpoken(me, other, text, kind);
+  think(me, text, true);
+  return text;
+}
+function sayLater(me, other, textOrVariants, kind, delayMs) {
+  setTimeout(() => sayTo(me, other, textOrVariants, kind), delayMs);
+}
+
+function conversationLines(a, b, relAB) {
+  const mem = pairTalkMemory(a, b);
+  const gap = gameMinutes - mem.lastTalkAt;   // Infinity if never talked
+  const foughtRecently = mem.lastKind === "fight" &&
+                         gameMinutes - mem.lastKindAt < GREET_WINDOW;
   const hour = (gameMinutes % 1440) / 60;
-  const topics = [];
+  const topics = [];   // [lineA, lineB, kind]
+  const add = (pair, kind, weight = 1) => {
+    for (let i = 0; i < weight; i++) topics.push([pair[0], pair[1], kind || "talk"]);
+  };
+  // Pick up where they left off: follow up on the plan they made.
+  const planLabel = { food: "gathering food", build: "building shelter",
+                      explore: "exploring beyond the trees", store: "storing food" };
+  if (a.plan && planLabel[a.plan] && gameMinutes < (a.planUntil || 0)) {
+    add([`Still on for ${planLabel[a.plan]}?`, "Yes. Let's keep at it"], "plan", 3);
+    add([`How's ${planLabel[a.plan]} going?`, "Getting there. Slowly"], "plan", 2);
+  } else if (mem.lastKind === "plan" && gameMinutes - mem.lastKindAt < 24 * 60) {
+    add(["Did we finish what we planned?", "Mostly. Good enough"], "plan", 2);
+  }
+  // After a fight the next talk is cold, not a cheerful "hey".
+  if (foughtRecently) {
+    add(["...You again", "Don't start"], "cold", 3);
+    add(["Still angry about before?", "What do you think"], "cold", 2);
+    add(["We can't keep fighting like this", "Then stop"], "cold", 2);
+  }
+  // Just talked minutes ago: acknowledge it, don't re-greet.
+  if (gap >= 15 && gap < 120) {
+    add(["Back already?", "Forgot to say something"], "again", 2);
+    add(["You were just here", "And now I'm back"], "again", 2);
+    add(["What now?", "Just checking on you"], "again");
+  }
+  // A real greeting only after a long gap (or first proper talk) —
+  // and then they actually do greet, once, like real people.
+  if (!foughtRecently && !greetedRecently(a, b) && gap >= GREET_WINDOW && relAB > 3) {
+    ensureTraits(a);
+    const greetPairs = a.annoying >= 8
+      ? [["Hey hey hey! Guess what", "Oh no. What"]]
+      : a.evil >= 8
+      ? [["Hey. Stay out of my way", "Fine. Whatever you say"]]
+      : hour < 10
+      ? [["Morning. What's the plan today?", "Food first, then work"],
+         [`Morning, ${b.name}`, `Morning, ${a.name}. Sleep okay?`]]
+      : hour >= 18
+      ? [["Hey. Long day", "Long day. Nearly rest time"],
+         [`Evening, ${b.name}`, "Evening. Nearly done for today"]]
+      : [[`Hey ${b.name}`, `Hey ${a.name}`],
+         ["Good to see you", "You too. How are you holding up?"],
+         ["Hey, there you are", "Here I am. What's up?"]];
+    const freshGreet = greetPairs.filter(p => !recentlySaidTo(a, b, p[0]));
+    const pick = (freshGreet.length ? freshGreet : greetPairs)[
+      Math.floor(Math.random() * (freshGreet.length || greetPairs.length))];
+    return [pick[0], pick[1], "greeting"];
+  }
+  // Follow-ups get priority over generic small talk: the plan
+  // they made, the fight they had, or only just having talked.
+  const priority = topics.filter(t => ["plan", "cold", "again"].includes(t[2]) &&
+    !recentlySaidTo(a, b, t[0]) && !recentlySaidTo(a, b, t[1]));
+  if (priority.length && Math.random() < 0.55)
+    return priority[Math.floor(Math.random() * priority.length)];
+  // Grown NPCs remember what this person said and build on it —
+  // only lines from THIS pair, and never the same quote twice.
+  if (npcAge(a) >= 18 && Math.random() < 0.3) {
+    const past = (a.commLog || []).filter(e =>
+      (e.withId === b.id || e.with === b.name) && e.heard);
+    if (past.length) {
+      const heard = past[past.length - 1].heard;
+      const variants = [
+        [`You said "${heard}" before. Tell me more about that`,
+         "Yes. I have been thinking about it too. Let us learn together"],
+        [`Been thinking about what you said: "${heard}"`,
+         "Me too. What do you make of it?"],
+        [`About earlier — "${heard}". Still true?`,
+         "Still true. Mostly"],
+      ].filter(v => !recentlySaidTo(a, b, v[0]));
+      if (variants.length) {
+        const pick = variants[Math.floor(Math.random() * variants.length)];
+        add(pick, "followup", 2);
+      }
+    }
+  }
   const baby = npcs.find(o => npcAge(o) < 2);
   if (baby && (a.childId === baby.id || b.childId === baby.id)) {
-    topics.push([`${baby.name} kept me up last night`, "Mine too. Worth it though"],
-                [`${baby.name} is growing so fast`, "Already? Feels like yesterday"],
-                [`Did ${baby.name} eat today?`, "Yes, fed and changed"]);
+    add([`${baby.name} kept me up last night`, "Mine too. Worth it though"]);
+    add([`${baby.name} is growing so fast`, "Already? Feels like yesterday"]);
+    add([`Did ${baby.name} eat today?`, "Yes, fed and changed"]);
   }
-  if (a.partnerId === b.id) {
-    topics.push(["I was thinking about our future", "Me too. A bigger hut one day"],
-                ["You make this place feel like home", "We built this together"]);
+  if (a.partnerId === b.id && !foughtRecently) {
+    add(["I was thinking about our future", "Me too. A bigger hut one day"], "cheerful");
+    add(["You make this place feel like home", "We built this together"], "cheerful");
   }
   const recentA = a.memories[a.memories.length - 1];
-  if (recentA && !recentA.text.startsWith("Met")) {
-    topics.push([`Guess what — ${recentA.text.toLowerCase()}`, "Really? Tell me more"]);
+  if (recentA && !recentA.text.startsWith("Met") && !recentA.text.startsWith("Talked with")) {
+    add([`Guess what — ${recentA.text.toLowerCase()}`, "Really? Tell me more"]);
   }
   const unknown = a.discoveries.filter(d => !b.discoveries.includes(d));
   if (unknown.length) {
-    topics.push([`I figured out ${unknown[0]}. Want me to show you?`, "Yes please, show me"]);
+    add([`I figured out ${unknown[0]}. Want me to show you?`, "Yes please, show me"]);
   }
-  if (a.hunger <= 5) topics.push(["I'm getting hungry. Any food stored?", "Check the mushrooms"]);
-  if (a.water <= 5) topics.push(["Thirsty work today", "River's right there"]);
-  if (a.warmth <= 5) topics.push(["It's freezing tonight", campfire ? "Fire helps. Stay close" : "Stay close. Share warmth"]);
-  if (a.energy <= 3) topics.push(["I'm exhausted", "Rest. I'll keep watch"]);
-  if (a.fear >= 7) topics.push(["Something out there scares me", "Stay near home"]);
-  if (hour < 10) topics.push(["Morning. What's the plan today?", "Food first, then work"]);
-  if (hour >= 18) topics.push(["Getting dark soon", "Let's finish up and rest"]);
-  if (campfire) topics.push(["The fire makes nights bearable", "Best thing we ever made"]);
-  if (hut) topics.push(["The hut keeps the cold out", "We should build another room"]);
-  else if (a.discoveries.includes("hut")) topics.push(["We need a proper shelter", "Logs first. Then we build"]);
-  if (relAB >= 7) topics.push(["Glad you're here. I mean it", "Same. We survive together"],
-                               ["Remember when we first met?", "Oonga boonga days 😄"]);
-  if (relAB <= 3) topics.push(["You took more than your share", "I worked for it"],
-                               ["We need to talk about yesterday", "Not now"]);
+  if (a.hunger <= 5) add(["I'm getting hungry. Any food stored?", "Check the mushrooms"]);
+  if (a.water <= 5) add(["Thirsty work today", "River's right there"]);
+  if (a.warmth <= 5) add(["It's freezing tonight", campfire ? "Fire helps. Stay close" : "Stay close. Share warmth"]);
+  if (a.energy <= 3) add(["I'm exhausted", "Rest. I'll keep watch"]);
+  if (a.fear >= 7) add(["Something out there scares me", "Stay near home"]);
+  if (hour >= 18) add(["Getting dark soon", "Let's finish up and rest"]);
+  if (campfire) add(["The fire makes nights bearable", "Best thing we ever made"]);
+  if (hut) add(["The hut keeps the cold out", "We should build another room"]);
+  else if (a.discoveries.includes("hut")) add(["We need a proper shelter", "Logs first. Then we build"]);
+  if (relAB >= 7 && !foughtRecently) {
+    add(["Glad you're here. I mean it", "Same. We survive together"], "cheerful");
+    add(["Remember when we first met?", "Oonga boonga days 😄"], "cheerful");
+  }
+  if (relAB <= 3) {
+    add(["You took more than your share", "I worked for it"], "cold");
+    add(["We need to talk about yesterday", "Not now"], "cold");
+  }
   // Moral/social bars flavour the talk itself.
   ensureTraits(a); ensureTraits(b);
-  if (a.evil >= 8) topics.push(["Everything here should be mine", "You scare me sometimes"],
-                               ["Weak ones don't last out here", "Don't talk like that"]);
-  if (a.evil <= 2) topics.push(["Nobody goes hungry while I have food", "You're a good soul"]);
-  if (a.love >= 8) topics.push(["I care about you. Truly", "I know. Thank you"],
-                               ["Come here, you look tired", "You always notice"]);
-  if (a.love <= 2) topics.push(["Don't expect me to care", "Cold as ever"]);
-  if (a.annoying >= 8) topics.push(["Hey. Hey. Hey. Listen. Hey", "I heard you the first time"],
-                                   ["And another thing, and another thing", "Please. Stop"]);
-  if (b.annoying >= 8) topics.push(["Can you just... be quiet a bit?", "Nope! Anyway, as I was saying"]);
-  if (b.evil >= 8) topics.push(["Why do I feel unsafe near you?", "Good. Remember that feeling"]);
-  topics.push(["What do you think is beyond the river?", "One day we'll find out"]);
+  if (a.evil >= 8) { add(["Everything here should be mine", "You scare me sometimes"], "evil");
+                     add(["Weak ones don't last out here", "Don't talk like that"], "evil"); }
+  if (a.evil <= 2) add(["Nobody goes hungry while I have food", "You're a good soul"], "kind");
+  if (a.love >= 8) { add(["I care about you. Truly", "I know. Thank you"], "kind");
+                     add(["Come here, you look tired", "You always notice"], "kind"); }
+  if (a.love <= 2) add(["Don't expect me to care", "Cold as ever"], "cold");
+  if (a.annoying >= 8) { add(["Hey. Hey. Hey. Listen. Hey", "I heard you the first time"], "annoying");
+                         add(["And another thing, and another thing", "Please. Stop"], "annoying"); }
+  if (b.annoying >= 8) add(["Can you just... be quiet a bit?", "Nope! Anyway, as I was saying"], "annoying");
+  if (b.evil >= 8) add(["Why do I feel unsafe near you?", "Good. Remember that feeling"], "evil");
+  add(["What do you think is beyond the river?", "One day we'll find out"]);
+  add(["Seen anything strange out there?", "Just trees. And more trees"]);
+  add(["How are you holding up, really?", "Alive. That's something"]);
+  add(["We should check the food stores", "Later. Work first"]);
+  // Everyday small talk, plenty of it, so two people who talk
+  // all day still aren't looping the same three lines.
+  add(["The river sounds louder today", "Rain up the hills, maybe"]);
+  add(["My feet hurt from walking", "Sit a while. I'll watch"]);
+  add(["I dreamed about a big fire", "Warm dreams are good dreams"]);
+  add(["Think it'll rain tonight?", "Sky says maybe"]);
+  add(["I found a smooth stone earlier", "Keep it. Lucky stone"]);
+  add(["The grass smells sweet today", "Spring is coming, I think"]);
+  add(["What would you do with a whole free day?", "Sleep. Then eat. Then sleep"]);
+  add(["I keep hearing birds I can't see", "They're watching us, probably"]);
+  add(["Your hair's getting long", "Yours too. We look wild"]);
+  add(["I miss having a roof some nights", "We'll build better. One day"]);
+  add(["Did you hear that noise last night?", "Probably just the wind"]);
+  add(["I'm getting stronger, I can feel it", "All this work does that"]);
+  add(["What if there are others out there?", "Then we'll meet them careful"]);
+  add(["I like it here, mostly", "Mostly is good enough"]);
+  add(["Teach me something you know", "Watch my hands, then try"]);
+  add(["I was thinking about winter", "Store more food. That's the answer"]);
+  add(["The baby will ask questions one day", "We'll have stories to tell"]);
+  add(["You ever get lonely out here?", "Sometimes. Then you show up"]);
+  add(["I counted the trees near home", "And? How many?", ]);
+  add(["My stomach's talking again", "Feed it before it shouts"]);
+  add(["We work well together, you know", "Better than alone, that's sure"]);
+  add(["I want to see what's past the hills", "One day. When we're ready"]);
+  add(["Sleep well last night?", "Like a rock. You?"]);
+  add(["The water tastes colder today", "Cold water, strong body"]);
   // Only talk about what they know: no bread/wheat/fire/hut
   // talk before those discoveries exist.
   if (a.discoveries.includes("wheat") && crops.length)
-    topics.push(["The wheat's coming along", "Bread soon, if the crops live"]);
-  const key = `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`;
-  conversationHistory[key] = conversationHistory[key] || [];
-  const fresh = topics.filter(t => !conversationHistory[key].includes(t[0]));
-  const pool = fresh.length ? fresh : topics;
-  const pick = pool[Math.floor(Math.random() * pool.length)];
-  conversationHistory[key].push(pick[0]);
-  if (conversationHistory[key].length > 6) conversationHistory[key].shift();
-  return pick;
+    add(["The wheat's coming along", "Bread soon, if the crops live"]);
+  // No repeats to the same person, no double greetings: filter
+  // anything either of them said to each other recently.
+  const noGreet = greetedRecently(a, b) || foughtRecently;
+  let pool = topics.filter(t =>
+    !(noGreet && isGreetingLine(t[0], t[2])) &&
+    !recentlySaidTo(a, b, t[0]) && !recentlySaidTo(a, b, t[1]));
+  if (!pool.length) {
+    // Everything was said recently: change topic to the
+    // least-recently-used non-greeting instead of repeating.
+    const usable = topics.filter(t => !(noGreet && isGreetingLine(t[0], t[2])));
+    const lastUsed = t => Math.max(-Infinity, ...mem.lines
+      .filter(l => normLine(l.text) === normLine(t[0]) || normLine(l.text) === normLine(t[1]))
+      .map(l => l.t));
+    usable.sort((x, y) => lastUsed(x) - lastUsed(y));
+    pool = usable.slice(0, 1);
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 function advanceTime(minutes) {
@@ -767,7 +962,7 @@ function advanceTime(minutes) {
       }
       baby.memories.push({ day: Math.floor(gameMinutes / 1440) + 1, text: "I was born" });
       remember(npc, `My baby ${baby.name} was born ❤️`);
-      think(npc, `Welcome to the world, ${baby.name} ❤️`, true);
+      sayTo(npc, baby, `Welcome to the world, ${baby.name} ❤️`, "greeting");
       npcs.push(baby);
     }
     if (npcAge(npc) < 13 && npc.parentId && npcAge(npc) >= 2) {
@@ -1002,7 +1197,7 @@ function advanceTime(minutes) {
       victim.relationships[npc.id].value =
         Math.max(1, victim.relationships[npc.id].value - 3);
     remember(victim, `${npc.name} attacked me while starving`);
-    think(npc, "😠 Survival first...", true);
+    sayTo(npc, victim, ["😠 Survival first...", "😠 I need it more than you", "😠 Starving. Move"], "fight");
     remember(npc, `Attacked ${victim.name} while starving`);
     if (victim.health <= 0) {
       victim.dead = true;
@@ -1108,8 +1303,8 @@ function advanceTime(minutes) {
           remember(me, `Met ${other.name}`);
           // Introduce themselves once they have words for it.
           if (me.language >= 20 && npcAge(me) >= 4) {
-            think(me, me.language < 50 ? `Me ${me.name}. You?` :
-                      `Hi, I'm ${me.name}. Nice to meet you`, true);
+            sayTo(me, other, me.language < 50 ? `Me ${me.name}. You?` :
+                      `Hi, I'm ${me.name}. Nice to meet you`, "greeting");
           }
         }
         const rel = me.relationships[other.id];
@@ -1193,12 +1388,12 @@ function advanceTime(minutes) {
             if (other.relationships[me.id])
               other.relationships[me.id].value =
                 clampBar(other.relationships[me.id].value + 0.8);
-            think(me, `Here, take my ${myFood}. Eat`, true);
+            sayTo(me, other, [`Here, take my ${myFood}. Eat`, `Take this ${myFood}, you need it`, `Eat. I have enough ${myFood}`], "share");
             remember(me, `Shared ${myFood} with ${other.name}`);
             remember(other, `${me.name} shared food with me`);
           } else if (me.evil >= 7) {
             cruelAct(me, other, 0.5);   // refusing a hungry friend
-            think(me, "Mine. Get your own", true);
+            sayTo(me, other, ["Mine. Get your own", "No. Find your own food", "Not sharing. Mine"], "refuse");
             remember(other, `${me.name} refused to share food`);
           }
         } else if (me.hunger <= 5 && theirFood && me.evil >= 8 &&
@@ -1209,7 +1404,7 @@ function advanceTime(minutes) {
           if (other.relationships[me.id])
             other.relationships[me.id].value =
               Math.max(1, other.relationships[me.id].value - 1.5);
-          think(other, "Hey! That was mine! 😠", true);
+          sayTo(other, me, ["Hey! That was mine! 😠", "Thief! Give it back 😠", "You stole from me! 😠"], "fight");
           remember(me, `Stole ${theirFood} from ${other.name}`);
           remember(other, `${me.name} stole my ${theirFood}`);
         }
@@ -1229,31 +1424,42 @@ function advanceTime(minutes) {
            [`Peekaboo!`, "😄 Goo!"],
            [`Are you hungry, little one?`, "Da da!"]]
         : [conversationLines(a, b, relAB)];
-      const pair = lines[Math.floor(Math.random() * lines.length)];
+      let pair = lines[Math.floor(Math.random() * lines.length)];
       if (babyTalk) {
         adult.talkingWithAdult = false;
-        think(adult, pair[0], true);
-        setTimeout(() => think(baby, pair[1], true), 1200);
+        const freshPairs = lines.filter(p =>
+          !(greetedRecently(adult, baby) && isGreetingLine(p[0])) &&
+          !recentlySaidTo(adult, baby, p[0]));
+        if (freshPairs.length)
+          pair = freshPairs[Math.floor(Math.random() * freshPairs.length)];
+        sayTo(adult, baby, pair[0], isGreetingLine(pair[0]) ? "greeting" : "babytalk");
+        setTimeout(() => { recordSpoken(baby, adult, pair[1], "babytalk");
+                           think(baby, pair[1], true); }, 1200);
       } else {
         a.talkingWithAdult = npcAge(b) >= 4;
         b.talkingWithAdult = npcAge(a) >= 4;
         // Question, reply, then vice versa: a real exchange.
         // Memories update from what they learn about each other.
+        recordSpoken(a, b, pair[0], pair[2]);
         think(a, pair[0], true);
         setTimeout(() => think(b, `Hmm... "${pair[0]}" What mean?`), 900);
-        setTimeout(() => think(b, pair[1], true), 2600);
+        setTimeout(() => { recordSpoken(b, a, pair[1], pair[2]);
+                           think(b, pair[1], true); }, 2600);
         setTimeout(() => {
           const follow = conversationLines(b, a, relAB);
+          recordSpoken(b, a, follow[0], follow[2]);
           think(b, follow[0], true);
-          setTimeout(() => think(a, follow[1], true), 1400);
+          setTimeout(() => { recordSpoken(a, b, follow[1], follow[2]);
+                             think(a, follow[1], true); }, 1400);
           // Communication logs: remember who said what, so
           // conversations build and grow over years.
-          a.commLog = a.commLog || [];
-          b.commLog = b.commLog || [];
-          a.commLog.push({ with: b.name, said: pair[0], heard: pair[1] });
-          b.commLog.push({ with: a.name, said: pair[1], heard: pair[0] });
-          if (a.commLog.length > 40) a.commLog.shift();
-          if (b.commLog.length > 40) b.commLog.shift();
+          ensureTalkMemory(a); ensureTalkMemory(b);
+          a.commLog.push({ with: b.name, withId: b.id, t: gameMinutes, said: pair[0], heard: pair[1] });
+          b.commLog.push({ with: a.name, withId: a.id, t: gameMinutes, said: pair[1], heard: pair[0] });
+          a.commLog.push({ with: b.name, withId: b.id, t: gameMinutes, said: follow[1], heard: follow[0] });
+          b.commLog.push({ with: a.name, withId: a.id, t: gameMinutes, said: follow[0], heard: follow[1] });
+          while (a.commLog.length > 40) a.commLog.shift();
+          while (b.commLog.length > 40) b.commLog.shift();
           remember(a, `Talked with ${b.name}: "${pair[1]}"`);
           remember(b, `Talked with ${a.name}: "${pair[0]}"`);
           // Conversations make plans and decisions both act on.
@@ -1265,8 +1471,10 @@ function advanceTime(minutes) {
               ["Plan: store food for winter", "store"],
             ];
             const [planText, planKind] = plans[Math.floor(Math.random() * plans.length)];
-            setTimeout(() => think(a, planText, true), 4600);
-            setTimeout(() => think(b, "Agreed. Let's do it", true), 6000);
+            const planLine = recentlySaidTo(a, b, planText)
+              ? `Same plan as before: ${planText.replace("Plan: ", "")}` : planText;
+            sayLater(a, b, planLine, "plan", 4600);
+            sayLater(b, a, ["Agreed. Let's do it", "Okay, together then", "Deal. Let's go"], "plan", 6000);
             a.plan = planKind; b.plan = planKind;
             a.planUntil = gameMinutes + 12 * 60;
             b.planUntil = gameMinutes + 12 * 60;
@@ -1285,7 +1493,7 @@ function advanceTime(minutes) {
           learner.intelligence = Math.min(1000, learner.intelligence + 10);
           kindAct(teacher, learner, 0.5);   // teaching is kindness
           remember(learner, `${teacher.name} taught me about ${key}`);
-          think(learner, `Thanks for teaching me, ${teacher.name}`, true);
+          sayTo(learner, teacher, [`Thanks for teaching me, ${teacher.name}`, "Thank you. I understand now", "You taught me something real. Thanks"], "thanks");
         }
       }
       if (relAB >= 8) remember(a, `${b.name} is a close friend`);
@@ -1307,7 +1515,7 @@ function advanceTime(minutes) {
         leaver.homeX = Math.max(0.1, Math.min(9.9, leaver.homeX + (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random())));
         leaver.homeY = Math.max(0.1, Math.min(0.6, leaver.homeY + (Math.random() - 0.5) * 0.3));
         leaver.partnerId = null;
-        think(leaver, "😠 I'm leaving. Starting again elsewhere", true);
+        sayTo(leaver, leaver === a ? b : a, ["😠 I'm leaving. Starting again elsewhere", "😠 I'm done here. Moving on", "😠 New home. Away from you"], "leave");
         remember(leaver, `Left. New home, new fire, new hut`);
         leaver.state = "returning";
       } else if (relAB <= 3 && bothAdults && Math.random() < hostility) {
@@ -1328,8 +1536,8 @@ function advanceTime(minutes) {
           Math.max(1, a.relationships[b.id].value - 0.5);
         if (b.relationships[a.id]) b.relationships[a.id].value =
           Math.max(1, b.relationships[a.id].value - 0.5);
-        think(aggressor, aggressor.evil >= 8 ? "I'll hurt you! 😠" : "Back off! 😠", true);
-        setTimeout(() => think(defender, "You back off! 😠", true), 1000);
+        sayTo(aggressor, defender, aggressor.evil >= 8 ? ["I'll hurt you! 😠", "You're mine to hurt 😠", "Weak. I'll crush you 😠"] : ["Back off! 😠", "Get away from me! 😠", "Enough! 😠"], "fight");
+        sayLater(defender, aggressor, ["You back off! 😠", "Don't touch me! 😠", "Fight me then! 😠"], "fight", 1000);
         remember(aggressor, `Attacked ${defender.name}`);
         remember(defender, `${aggressor.name} attacked me`);
       } else if (relAB <= 3 && bothAdults && (a.love >= 7 || b.love >= 7) &&
@@ -1340,16 +1548,16 @@ function advanceTime(minutes) {
           clampBar(a.relationships[b.id].value + 0.5);
         if (b.relationships[a.id]) b.relationships[a.id].value =
           clampBar(b.relationships[a.id].value + 0.5);
-        think(a, "Sorry. No more fighting", true);
-        setTimeout(() => think(b, "Okay. Peace", true), 1000);
+        sayTo(a, b, ["Sorry. No more fighting", "Peace? I mean it", "Let's stop hurting each other"], "peace");
+        sayLater(b, a, ["Okay. Peace", "Fine. No more fighting", "Peace, then"], "peace", 1000);
         remember(a, `Made peace with ${b.name}`);
         remember(b, `Made peace with ${a.name}`);
       } else if (relAB >= 7 && Math.random() < 0.4) {
         a.feeling = Math.min(10, a.feeling + 0.5);
         b.feeling = Math.min(10, b.feeling + 0.5);
         kindAct(a, b, 0.5); kindAct(b, a, 0.5);   // playing/working together
-        think(a, Math.random() < 0.5 ? "Let's work together" : "Race you! 😄", true);
-        setTimeout(() => think(b, "You're on! 😄", true), 1000);
+        sayTo(a, b, ["Let's work together", "Race you! 😄", "Come on, together is faster", "Bet I gather more than you 😄"], "play");
+        sayLater(b, a, ["You're on! 😄", "Ha! Try to keep up 😄", "Together then 😄"], "play", 1000);
       }
       if (bothAdults && a.gender !== b.gender && relAB >= 8 &&
           !a.partnerId && !b.partnerId) {
@@ -1360,8 +1568,8 @@ function advanceTime(minutes) {
         kindAct(a, b, 1); kindAct(b, a, 1);   // love grows love
         remember(a, `${b.name} and I are partners now ❤️`);
         remember(b, `${a.name} and I are partners now ❤️`);
-        think(a, `I love you, ${b.name} ❤️`, true);
-        setTimeout(() => think(b, `I love you too ❤️`, true), 1200);
+        sayTo(a, b, `I love you, ${b.name} ❤️`, "love");
+        sayLater(b, a, `I love you too ❤️`, "love", 1200);
       }
       // Annoying people come back sooner; their listeners need
       // a longer break before talking to anyone again.
@@ -2144,7 +2352,7 @@ function updateNpc(npc, dt, w, h) {
     if (Math.random() < refuseChance) {
       npc.careRefuseUntil = gameMinutes + 60;
       cruelAct(npc, needyBaby, 0.7);
-      think(npc, "Not my problem. Let it cry", true);
+      sayTo(npc, needyBaby, ["Not my problem. Let it cry", "Someone else can deal with it", "Not mine. Not my problem"], "neglect");
       remember(npc, `Ignored crying baby ${needyBaby ? needyBaby.name : ""}`);
     } else {
       npc.state = "toCare";
@@ -2443,19 +2651,19 @@ function updateNpc(npc, dt, w, h) {
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
           baby.hunger = Math.min(10, baby.hunger + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1.5);
-          think(npc, `There you go, eat up little one`, true);
-          think(baby, ["Goo goo!", "Gaga!", "Ba ba!"][Math.floor(Math.random() * 3)], true);
+          sayTo(npc, baby, ["There you go, eat up little one", "Eat up, little one", "Food for you, baby"], "care");
+          { const bl = pickFreshLine(baby, npc, ["Goo goo!", "Gaga!", "Ba ba!", "Da da!", "Ma ma!"]); recordSpoken(baby, npc, bl, "babytalk"); think(baby, bl, true); }
         }
         if (baby.water <= 5 && npc.carryingWater) {
           npc.carryingWater = false;
           baby.water = Math.min(10, baby.water + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1);
-          think(npc, `Drink slowly, little one`, true);
+          sayTo(npc, baby, ["Drink slowly, little one", "Water for you, baby", "Sip sip, little one"], "care");
         }
         if (baby.bathroom >= 7) {
           baby.bathroom = 0;
           npc.handsDirty = true;
-          think(npc, `All clean now`, true);
+          sayTo(npc, baby, ["All clean now", "Clean and dry, little one", "There, much better"], "care");
         }
         baby.feeling = Math.min(10, baby.feeling + 1.5);
         baby.crying = false;
@@ -2463,8 +2671,9 @@ function updateNpc(npc, dt, w, h) {
         npc.energy = Math.max(0, npc.energy - 0.5);
         npc.feeling = Math.max(1, npc.feeling - 0.3);
         npc.bathroom = Math.min(10, npc.bathroom + 0.5);
-        think(npc, changedDiaper ? "All changed. Need to wash my hands" :
-                   "There there, you're okay", true);
+        sayTo(npc, baby, changedDiaper
+          ? ["All changed. Need to wash my hands", "Changed. Now I wash my hands"]
+          : ["There there, you're okay", "Shh, you're safe with me", "I've got you, little one"], "care");
         kindAct(npc, baby, 0.8);   // caring softens, baby feels loved
         remember(npc, `Took care of ${baby.name}`);
       }
@@ -3656,13 +3865,15 @@ function think(npc, text, conversation = false) {
       : npc.bathroom >= 7 ? ["Shit!", "Poop!", "Wet!"]
       : npc.feeling <= 3 ? ["Mad!", "😠 Goo!", "No!"]
       : ["Goo goo", "Gaga", "Ba ba ba", "Da da", "Ma ma", "Attention!", "Play!", "Look!"];
-    text = baby[Math.floor(Math.random() * baby.length)];
+    text = baby.filter(t => t !== npc.lastBabyLine)[Math.floor(Math.random() * (baby.length - 1))] || baby[0];
+    npc.lastBabyLine = text;
   }
   if (!conversation && npcAge(npc) >= 4 && (npc.language || 0) < 20 &&
       !text.startsWith("💡")) {
     // Yellow monologue is gibberish until they learn to talk.
     const grunt = ["Hrmph...", "Unga?", "Ooh!", "Bonga...", "Hmm unga", "Grr"];
-    text = grunt[Math.floor(Math.random() * grunt.length)];
+    text = grunt.filter(t => t !== npc.lastGrunt)[Math.floor(Math.random() * (grunt.length - 1))] || grunt[0];
+    npc.lastGrunt = text;
   }
   if (conversation && npcAge(npc) >= 4) {
     // Language is learned, not automatic: caveman grunts first,
@@ -4086,9 +4297,12 @@ window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, ce
                    get campfire() { return campfire; },
                    get outhouse() { return outhouse; },
                    get minutes() { return gameMinutes; },
+                   set minutes(v) { gameMinutes = v; },
                    get ffQueue() { return ffQueue; },
                    darkness, effectiveSight, advanceTime, makeNpc,
-                   kindAct, cruelAct, ensureTraits, rollTrait10 };
+                   kindAct, cruelAct, ensureTraits, rollTrait10,
+                   conversationLines, sayTo, recordSpoken, pairTalkMemory,
+                   greetedRecently, recentlySaidTo, isGreetingLine, think };
 </script>
 </body>
 </html>
