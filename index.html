@@ -6071,7 +6071,7 @@ function draw() {
 
   // Bars appear when the blue dot is tapped; Close hides them
   // so they don't block the screen.
-  if (showBars) {
+  if (showBars && !showMemories) {
     drawBars();
     drawCloseBarsButton();
     drawFollowButton();
