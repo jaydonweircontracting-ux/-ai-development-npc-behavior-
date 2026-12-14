@@ -1258,7 +1258,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     // Internal intelligence 1-10 and personality, rolled fresh
     // every new game: some NPCs are smart and efficient, some are
     // stupid, slow, forgetful, and do things in a different order.
-    intelligence: 80 + Math.floor(Math.pow(Math.random(), 1.5) * 520),   // 1-1000 scale
+    intelligence: 200 + Math.floor(Math.pow(Math.random(), 1.2) * 600),   // 1-1000 scale
     focus: ["balanced", "farmer", "builder", "firekeeper"][Math.floor(Math.random() * 4)],
     laziness: Math.random(),
     // Simulated personality traits, rolled fresh each game.
@@ -5705,12 +5705,12 @@ function refreshKnowledge(npc) {
       ["wood","chopTrees"],["woodcraft","craftWood"],["bread","craftBread"],
       ["hut","buildHut"],["cleaning","cleaning"]])
     if (npc.discoveries.includes(disc)) k[flag] = true;
-  if (i >= 800 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
+  if (i >= 450 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
   if (i >= 600 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
   if (i >= 350 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
   if (i >= 500 && k.chopTrees && npc.discoveries.includes("logs") && (npc.creativity ?? 5) >= 6 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
   if (i >= 550 && npc.discoveries.includes("wheat") && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
-  if (i >= 650 && k.chopTrees && k.craftWood && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
+  if (i >= 400 && k.chopTrees && k.craftWood && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
   if (i >= 550 && !k.cleaning) { k.cleaning = true; discover(npc, "cleaning", "Realized poop near home should be removed", 20); }
 }
 
