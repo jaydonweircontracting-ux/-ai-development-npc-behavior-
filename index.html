@@ -2803,7 +2803,7 @@ function advanceTime(minutes) {
     // search out food patches, remember good spots.
     // Clothing (insulation), books/history writing, new
     // discoveries as systems are added.
-    if (npc.intelligence >= 700 && !npc.clothing) {
+    if (gameMinutes > 10080 && npc.intelligence >= 700 && !npc.clothing) {
       npc.clothing = true; npc.insulation = 6;
       discover(npc, "clothing", "Made clothing to stay warm", 20);
     }
