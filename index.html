@@ -5777,7 +5777,7 @@ function think(npc, text, conversation = false) {
   if (!conversation && npcAge(npc) >= 4 && (npc.language || 0) < 20 &&
       !text.startsWith("💡")) {
     // Yellow monologue is gibberish until they learn to talk.
-    const grunt = ["Hmm... ?", "Bonga... ?", "Wata... ?", "Cold... ?", "Baby... ?"];
+    const grunt = ["Hmm... ?", "Bonga... ?", "Wata... ?", "Cold... ?", "Baby... ?", "Mmm...", "Ah...", "Eh?"];
     text = grunt.filter(t => t !== npc.lastGrunt)[Math.floor(Math.random() * (grunt.length - 1))] || grunt[0];
     npc.lastGrunt = text;
   }
