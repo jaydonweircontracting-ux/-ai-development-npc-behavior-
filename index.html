@@ -6008,7 +6008,8 @@ function draw() {
       const bx = x - tw / 2;   // text travels with NPC off screen
       const by = y - npc.radius - 52;
       const learning = npc.thought.startsWith("💡");
-      ctx.fillStyle = learning ? "rgba(30,160,60,0.95)" :
+      const yelling = npc.thought.includes("!!");
+      ctx.fillStyle = yelling ? "rgba(200,0,0,0.95)" : learning ? "rgba(30,160,60,0.95)" :
         npc.thoughtConversation ? "rgba(255,255,255,0.95)" : "rgba(255,235,120,0.95)";
       ctx.beginPath();
       ctx.roundRect(bx, by, tw, 24, 10);
@@ -6019,7 +6020,7 @@ function draw() {
       ctx.lineTo(x, by + 32);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = npc.thought.includes("Attention") ? "#ff0000" : learning ? "#ffffff" : "#222222";
+      ctx.fillStyle = npc.thought.includes("!!") ? "#ffffff" : npc.thought.includes("Attention") ? "#ff0000" : learning ? "#ffffff" : "#222222";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(npc.thought, bx + tw / 2, by + 13);
