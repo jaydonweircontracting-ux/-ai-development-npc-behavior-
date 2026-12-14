@@ -6151,7 +6151,7 @@ function tick(now) {
   // actions stay accurate at speed.
   let simMinutes = dt;
   if (ffQueue > 0) {
-    simMinutes = Math.min(ffQueue, dt * 360);
+    simMinutes = Math.min(ffQueue, dt * 720);
     ffQueue -= simMinutes;
   }
   while (simMinutes > 0) {
