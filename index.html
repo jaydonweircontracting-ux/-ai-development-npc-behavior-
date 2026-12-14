@@ -2718,6 +2718,14 @@ function advanceTime(minutes) {
     if (darkness() > 0.5 && !campfire && !npc.insideHut)
       npc.stress = Math.min(10, (npc.stress ?? 5) + minutes / 300);
     if (npc.dirtyHands) npc.feeling = Math.max(1, npc.feeling - minutes / 300);
+    // Creepy-real communication: mood contagion, gossip, lying,
+    // apology, gifts, promises, naming, teaching words, touch.
+    const near = npcs.find(o => o !== npc && !o.dead &&
+      Math.hypot(o.x - npc.x, o.y - npc.y) < 0.09);
+    if (near && Math.random() < minutes / 600) {
+      npc.feeling = Math.max(1, Math.min(10,
+        npc.feeling + (near.feeling - npc.feeling) * 0.1));
+    }
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
