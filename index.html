@@ -142,7 +142,584 @@ function holdGrudge(victim, actor, what) {
   victim.grudges[actor.id] = (victim.grudges[actor.id] || 0) + 1;
   remember(victim, `${actor.name} ${what}. I won't forget`);
 }
-function evilWitnesses(actor, victim, strength) {
+
+// --- Emergent reactions, real combat, real death --------------------
+// Nobody reacts by script. Every reaction is a weighted dice roll
+// from that person's own bars (evil, love, annoying, personality,
+// fear, feeling, anger, vitality, health, energy), their
+// relationship and grudges with the actor, tension built up from
+// recent conversation/events, kinship with the victim, and plain
+// randomness. Same shove, different person or different day,
+// different outcome: flee, submit, freeze, get angry, confront,
+// attack back (anyone can, not just evil people — a kind person
+// pushed too far snaps), protect someone, run for help, forgive,
+// laugh it off, or hold a grudge and retaliate later.
+// Attacks really hurt now: HP has no floor, and at 0 HP they die
+// through the same death handling as starvation/freezing.
+let reactionDepth = 0;
+function tensionOf(me, other) {
+  return (me.tension && me.tension[other.id]) || 0;
+}
+function addTension(me, other, amount) {
+  if (!me || !other || me === other) return 0;
+  me.tension = me.tension || {};
+  me.tension[other.id] = Math.max(0, Math.min(10,
+    (me.tension[other.id] || 0) + amount));
+  return me.tension[other.id];
+}
+function isKin(a, b) {
+  return a.partnerId === b.id || b.partnerId === a.id ||
+    a.parentId === b.id || a.secondParentId === b.id ||
+    b.parentId === a.id || b.secondParentId === a.id ||
+    a.childId === b.id || b.childId === a.id ||
+    a.caregiverId === b.id || b.caregiverId === a.id ||
+    !!(a.relationships && a.relationships[b.id] &&
+       a.relationships[b.id].family);
+}
+function killNpc(victim, killer, cause) {
+  if (!victim || victim.dead) return false;
+  victim.health = 0;
+  victim.dead = true;
+  victim.crying = false;
+  victim.state = "dead";
+  victim.evilFixation = null;
+  victim.fleeFromId = null;
+  victim.retaliate = null;
+  remember(victim, killer && killer !== victim
+    ? `Killed by ${killer.name}` : `Died (${cause || "unknown"})`);
+  if (killer && killer !== victim && !killer.dead) {
+    cruelAct(killer, null, 2);   // killing marks them: evil up, love down
+    killer.empathy = Math.max(0, (killer.empathy ?? 10) - 2);
+    killer.anger = Math.max(1, (killer.anger ?? 1) - 2);
+    remember(killer, `Killed ${victim.name}`);
+    think(killer, killer.evil >= 8 ? "😄 Done. One less mouth"
+                                   : "What have I done...");
+  }
+  for (const o of npcs) {
+    if (o === victim || o.dead) continue;
+    const kin = isKin(o, victim);
+    const isParent = victim.parentId === o.id ||
+                     victim.secondParentId === o.id;
+    const nearby = Math.hypot(o.x - victim.x, o.y - victim.y) < 0.2;
+    if (kin) {
+      // Grief through the existing systems: feeling crashes,
+      // empathy drops, grief thoughts run for a month, and
+      // losing a child drives learning like it always has.
+      o.feeling = 1;
+      o.personality = Math.max(1, o.personality - (isParent ? 2 : 1));
+      o.fear = Math.min(10, o.fear + 2);
+      o.vitality = Math.max(5, o.vitality - 20);
+      o.griefUntil = gameMinutes + 30 * 1440;
+      o.lostChild = victim.name;
+      o.empathy = Math.max(0, (o.empathy ?? 10) - 3);
+      ensureTraits(o);
+      o.love = clampBar(o.love + 0.5);   // loss deepens love
+      o.annoying = clampBar(o.annoying + 0.3);
+      if (isParent) {
+        o.learnDrive = (o.learnDrive || 0) + 1;
+        o.intelligence = Math.min(1000, o.intelligence + 60);
+      }
+      if (killer && killer !== o) {
+        o.anger = Math.min(10, (o.anger ?? 1) + 4);
+        addTension(o, killer, 6);
+        o.grudges = o.grudges || {};
+        o.grudges[killer.id] = (o.grudges[killer.id] || 0) + 3;
+        adjustRel(o, killer, -3);
+        remember(o, `${victim.name} was killed by ${killer.name}. I will never forgive that`);
+        think(o, `No... ${victim.name}... 😭`);
+      } else {
+        remember(o, isParent ? `${victim.name} died. I failed my child`
+                             : `${victim.name} died. I miss them already`);
+        think(o, `No... ${victim.name}... 😭`);
+      }
+    } else if (nearby && npcAge(o) >= 4) {
+      o.fear = Math.min(10, o.fear + 1.5);
+      o.feeling = Math.max(1, o.feeling - 1);
+      if (killer && killer !== o) {
+        adjustRel(o, killer, -1.5);
+        addTension(o, killer, 3);
+        if (Math.random() < 0.7) {
+          o.grudges = o.grudges || {};
+          o.grudges[killer.id] = (o.grudges[killer.id] || 0) + 1;
+        }
+        remember(o, `Saw ${killer.name} kill ${victim.name}. Terrifying`);
+      } else {
+        remember(o, `${victim.name} died nearby`);
+      }
+    }
+    if (o.partnerId === victim.id) o.partnerId = null;
+    if (o.evilFixation && o.evilFixation.targetId === victim.id)
+      o.evilFixation = null;
+    if (o.fleeFromId === victim.id) o.fleeFromId = null;
+  }
+  // Orphaned babies don't soft-lock the sim: the other parent,
+  // or the most loving living adult, becomes their caregiver.
+  for (const baby of npcs) {
+    if (baby.dead || npcAge(baby) >= 4) continue;
+    if (baby.parentId !== victim.id && baby.secondParentId !== victim.id &&
+        baby.caregiverId !== victim.id) continue;
+    const otherParent = npcs.find(o => !o.dead && o !== victim &&
+      (o.id === baby.parentId || o.id === baby.secondParentId));
+    const adults = npcs.filter(o => !o.dead && o !== baby &&
+                                    npcAge(o) >= 13);
+    adults.sort((x, y) => ((y.love ?? 5) - (y.evil ?? 5)) -
+                          ((x.love ?? 5) - (x.evil ?? 5)));
+    const caregiver = otherParent || adults[0] || null;
+    if (caregiver) {
+      baby.caregiverId = caregiver.id;
+      if (!caregiver.childId) caregiver.childId = baby.id;
+      caregiver.relationships = caregiver.relationships || {};
+      baby.relationships = baby.relationships || {};
+      if (!caregiver.relationships[baby.id])
+        caregiver.relationships[baby.id] = { name: baby.name, value: 9,
+          family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
+      if (!baby.relationships[caregiver.id])
+        baby.relationships[caregiver.id] = { name: caregiver.name, value: 10,
+          family: true, metDay: Math.floor(gameMinutes / 1440) + 1 };
+      remember(caregiver, `${victim.name} is gone. ${baby.name} is mine to raise now`);
+    }
+  }
+  // Witnesses to a killing may react on the spot — flee, attack
+  // the killer, protect others — rolled from their own bars.
+  if (killer && reactionDepth < 1) {
+    for (const o of npcs) {
+      if (o === victim || o === killer || o.dead || npcAge(o) < 13) continue;
+      if (Math.hypot(o.x - victim.x, o.y - victim.y) > 0.2) continue;
+      if (Math.random() < 0.8)
+        reactToEvent(o, killer, victim, "kill", 2, { witness: true });
+    }
+  }
+  return true;
+}
+// Damage from who the attacker is right now: evil, vitality,
+// body condition, energy, anger, age (children weak, babies
+// cannot attack at all) and the dice. Capped so one hit never
+// one-shots a healthy adult — death comes from repeated hits
+// or hitting someone already weakened.
+function attackDamage(attacker, victim, opts = {}) {
+  const age = npcAge(attacker);
+  if (age < 4) return 0;
+  const ageFactor = age < 8 ? 0.25 : age < 13 ? 0.45 :
+                    age < 18 ? 0.7 : age > 60 ? 0.7 : 1;
+  let dmg = (0.7 + Math.random() * 1.1) * ageFactor;
+  dmg *= 0.75 + (attacker.evil ?? 5) * 0.05;          // evil hits harder
+  dmg *= 0.8 + (attacker.vitality ?? 50) / 250;
+  dmg *= 0.7 + Math.max(0, attacker.health) / 33;     // hurt = weaker
+  dmg *= attacker.energy <= 0 ? 0.7
+       : 0.9 + Math.min(10, attacker.energy) / 100;
+  dmg *= 1 + Math.max(0, (attacker.anger ?? 1) - 5) * 0.04;
+  dmg *= opts.strength || 1;
+  // Victim resilience: healthy, vital bodies take it better.
+  dmg /= 0.9 + Math.max(0, victim.bodyHealth ?? 5) / 50;
+  dmg /= 0.95 + (victim.vitality ?? 50) / 500;
+  return Math.round(Math.min(3.2, dmg) * 100) / 100;
+}
+// One real hit. HP has no floor: at 0 they die.
+function hitNpc(attacker, victim, opts = {}) {
+  if (!attacker || !victim || attacker === victim ||
+      attacker.dead || victim.dead || npcAge(attacker) < 4) return null;
+  ensureTraits(attacker); ensureTraits(victim);
+  const dmg = attackDamage(attacker, victim, opts);
+  if (dmg <= 0) return null;
+  victim.health = Math.max(0, victim.health - dmg);
+  const dx = victim.x - attacker.x, dy = victim.y - attacker.y;
+  const d = Math.hypot(dx, dy) || 0.01;
+  victim.x = Math.max(0.02, Math.min(9.9, victim.x + dx / d * 0.03));
+  victim.y = Math.max(0.03, Math.min(0.65, victim.y + dy / d * 0.02));
+  victim.upsetTimer = Math.max(victim.upsetTimer || 0, 4);
+  victim.anger = Math.min(10, (victim.anger ?? 1) + 1.5);
+  addTension(victim, attacker, 2);
+  attacker.energy = Math.max(-2, attacker.energy - 0.3);
+  cruelAct(attacker, victim, 0.9 * (opts.strength || 1));
+  adjustRel(victim, attacker, -1);
+  adjustRel(attacker, victim, -0.3);
+  if (!opts.noGrudge)
+    holdGrudge(victim, attacker, opts.kind === "shove"
+      ? "shoved me for no reason" : "hit me");
+  remember(attacker, `Hit ${victim.name}`);
+  let knockedDown = false;
+  if (victim.health <= 0) {
+    killNpc(victim, attacker, opts.kind || "attack");
+  } else if (victim.health <= 2.5 && Math.random() < 0.5) {
+    knockedDown = true;
+    victim.knockedDownUntil = gameMinutes + 30;
+    victim.state = "resting";
+    think(victim, "😨 Down... everything hurts");
+    remember(victim, `${attacker.name} knocked me down`);
+  }
+  return { damage: dmg, died: victim.dead, knockedDown };
+}
+function fleeFrom(person, actor, strength = 1) {
+  const dx = person.x - actor.x, dy = person.y - actor.y;
+  const d = Math.hypot(dx, dy) || 0.01;
+  person.state = "wandering";
+  person.wanderTarget = {
+    x: Math.max(0.03, Math.min(9.9, person.x + dx / d * 0.22)),
+    y: Math.max(0.05, Math.min(0.62, person.y + dy / d * 0.14)),
+  };
+  person.drinkTimer = 0;
+  person.fleeFromId = actor.id;
+  person.fleeUntil = gameMinutes + 180;
+  person.fear = Math.min(10, person.fear + 0.5 * strength);
+  think(person, "😨 Stay away from me!");
+}
+// A fight is not a scripted exchange with a set winner: hit by
+// hit, each person rolls whether to fight back, flee, submit,
+// freeze, make peace, or go berserk, and a third person may
+// intervene. It ends however the bars and dice take it.
+function fightExchange(a, b, opts = {}) {
+  if (!a || !b || a.dead || b.dead) return { outcome: "none", rounds: 0 };
+  ensureTraits(a); ensureTraits(b);
+  const score = p => (p.evil ?? 5) + (p.anger ?? 1) +
+                     tensionOf(p, p === a ? b : a) + Math.random() * 4;
+  let attacker = opts.firstAttacker ||
+                 (score(a) >= score(b) ? a : b);
+  let rounds = 0;
+  let outcome = "deescalated";
+  const maxRounds = opts.maxRounds || 6;
+  reactionDepth++;
+  try {
+    while (rounds < maxRounds && !a.dead && !b.dead) {
+      const defender = attacker === a ? b : a;
+      const hit = hitNpc(attacker, defender,
+        { strength: 0.85 + Math.random() * 0.4, kind: "fight",
+          noGrudge: rounds > 0 });
+      rounds++;
+      if (!hit) { outcome = "deescalated"; break; }
+      if (defender.dead) { outcome = "death"; break; }
+      if (hit.knockedDown) { outcome = "knockedDown"; break; }
+      // Third person may intervene between rounds.
+      const bystander = npcs.find(o => o !== a && o !== b && !o.dead &&
+        npcAge(o) >= 13 &&
+        Math.hypot(o.x - defender.x, o.y - defender.y) < 0.16);
+      if (bystander && Math.random() <
+          0.08 + Math.max(0, (bystander.love ?? 5) - 5) * 0.03 +
+          (isKin(bystander, defender) ? 0.25 : 0)) {
+        sayTo(bystander, attacker,
+          ["Stop! Both of you! 😠", "Leave them alone! 😠",
+           "Enough! Walk away 😠"], "protect");
+        addTension(bystander, attacker, 2);
+        if (Math.random() < 0.4 + (bystander.evil ?? 5) * 0.03)
+          hitNpc(bystander, attacker, { strength: 0.8, kind: "protect" });
+        outcome = attacker.dead ? "death" : "intervened";
+        break;
+      }
+      // Defender rolls their response from their own bars.
+      const w = {
+        fightback: 0.6 + Math.max(0, defender.evil - 4) * 0.35 +
+          Math.max(0, (defender.anger ?? 1) - 4) * 0.3 +
+          tensionOf(defender, attacker) * 0.2 -
+          Math.max(0, defender.love - 5) * 0.12 -
+          Math.max(0, defender.fear - 6) * 0.25,
+        flee: 0.5 + Math.max(0, defender.fear - 4) * 0.5 +
+          (defender.health <= 3 ? 1.2 : 0),
+        submit: 0.25 + Math.max(0, defender.fear - 6) * 0.5,
+        peace: 0.3 + Math.max(0, defender.love - 4) * 0.4 +
+          Math.max(0, relVal(defender, attacker) - 5) * 0.15,
+        freeze: 0.25 + Math.max(0, defender.fear - 7) * 0.4,
+      };
+      if (npcAge(defender) < 13) w.fightback *= 0.3;
+      if (defender.health <= 2) { w.fightback *= 0.35; w.flee += 1; }
+      let total = 0;
+      for (const k in w) { w[k] = Math.max(0.02, w[k]); total += w[k]; }
+      let roll = Math.random() * total, response = "fightback";
+      for (const k in w) { roll -= w[k]; if (roll <= 0) { response = k; break; } }
+      if (response === "flee") {
+        fleeFrom(defender, attacker, 1.2);
+        sayTo(defender, attacker, ["😨 Enough! I'm going!", "😨 Stop! Please!"], "flee");
+        outcome = "fled"; break;
+      }
+      if (response === "submit") {
+        think(defender, "😨 Okay... okay. Please stop");
+        defender.feeling = Math.max(1, defender.feeling - 0.5);
+        // A super-evil attacker sometimes hits a submitting
+        // victim anyway. Sometimes. Dice, not script.
+        if (attacker.evil >= 9 && Math.random() < 0.25) {
+          hitNpc(attacker, defender, { strength: 1, kind: "attack" });
+          outcome = defender.dead ? "death" : "submitted";
+        } else outcome = "submitted";
+        break;
+      }
+      if (response === "peace") {
+        sayTo(defender, attacker,
+          ["Stop. Peace. Please", "No more fighting. Peace?", "Sorry. Stop, please"], "peace");
+        const accept = 0.35 + Math.max(0, attacker.love - 4) * 0.08 +
+          Math.max(0, relVal(attacker, defender) - 4) * 0.06 -
+          Math.max(0, attacker.evil - 6) * 0.07 -
+          Math.max(0, (attacker.anger ?? 1) - 6) * 0.05;
+        if (Math.random() < Math.max(0.05, Math.min(0.9, accept))) {
+          kindAct(attacker, defender, 0.6);
+          kindAct(defender, attacker, 0.6);
+          addTension(attacker, defender, -4);
+          addTension(defender, attacker, -4);
+          attacker.anger = Math.max(1, (attacker.anger ?? 1) - 3);
+          defender.anger = Math.max(1, (defender.anger ?? 1) - 3);
+          remember(defender, `Made peace with ${attacker.name} mid-fight`);
+          outcome = "peace"; break;
+        }
+        // Peace refused: defender may still swing back.
+        if (Math.random() < 0.6) { attacker = defender; continue; }
+        fleeFrom(defender, attacker, 1);
+        outcome = "fled"; break;
+      }
+      if (response === "freeze") {
+        think(defender, "😨 ...");
+        if (Math.random() < 0.65) { outcome = "deescalated"; break; }
+        attacker = defender; continue;
+      }
+      // Fight back: roles swap, anger and tension climb. An
+      // attacker whose anger burns out may also just stop.
+      a.anger = Math.min(10, (a.anger ?? 1) + 0.7);
+      b.anger = Math.min(10, (b.anger ?? 1) + 0.7);
+      if (Math.random() < Math.max(0.02,
+          0.16 - Math.max(0, attacker.evil - 6) * 0.025 +
+          Math.max(0, attacker.love - 6) * 0.04)) {
+        outcome = "deescalated"; break;
+      }
+      attacker = defender;
+    }
+    if (rounds >= maxRounds && !a.dead && !b.dead)
+      outcome = "escalated";
+  } finally { reactionDepth--; }
+  return { outcome, rounds, aHealth: a.health, bHealth: b.health };
+}
+// The reaction roll itself. Every outcome keeps a small base
+// weight, so nothing is impossible and nothing is guaranteed;
+// bars, history and the event push the odds around.
+function reactToEvent(person, actor, victim, kind, strength = 1, opts = {}) {
+  if (!person || !actor || person === actor || person.dead ||
+      actor.dead) return "none";
+  ensureTraits(person); ensureTraits(actor);
+  if (victim) ensureTraits(victim);
+  if (npcAge(person) < 4) {
+    person.crying = true;
+    person.fear = Math.min(10, person.fear + strength);
+    think(person, "😭 Waaah! Scared!");
+    return "cry";
+  }
+  if (opts.witness && gameMinutes < (person.reactCooldownUntil || 0))
+    return "none";
+  person.reactCooldownUntil = gameMinutes + 20;
+  person.upsetTimer = Math.max(person.upsetTimer || 0, 4);
+  const direct = person === victim;
+  addTension(person, actor, strength * (direct ? 1.2 : 0.6));
+  const tension = tensionOf(person, actor);
+  const grudges = (person.grudges && person.grudges[actor.id]) || 0;
+  const rel = relVal(person, actor);
+  const kinVictim = victim && person !== victim && isKin(person, victim);
+  const parentOfVictim = victim &&
+    (victim.parentId === person.id || victim.secondParentId === person.id ||
+     victim.caregiverId === person.id);
+  const severe = ["kill", "attack", "shove", "fight", "scareBaby",
+                  "steal"].includes(kind);
+  const w = {
+    flee: 1, submit: 0.4, freeze: 0.5, angry: 1, confront: 0.7,
+    attack: 0.35, protect: 0.2, help: 0.3, forgive: 0.4,
+    laugh: 0.25, grudge: 0.8, calm: 0.5,
+  };
+  // Fear pushes flight/submission/freezing; evil pushes
+  // violence; love pushes forgiveness/protection/calm.
+  w.flee += Math.max(0, person.fear - 4) * 0.55;
+  w.submit += Math.max(0, person.fear - 6) * 0.5;
+  w.freeze += Math.max(0, person.fear - 7) * 0.4;
+  w.attack += Math.max(0, person.evil - 4) * 0.45;
+  w.confront += Math.max(0, person.evil - 4) * 0.2;
+  w.forgive += Math.max(0, person.love - 4) * 0.45;
+  w.protect += Math.max(0, person.love - 4) * 0.3;
+  w.calm += Math.max(0, person.love - 4) * 0.25;
+  w.attack -= Math.max(0, person.love - 5) * 0.12;
+  w.forgive -= Math.max(0, person.evil - 5) * 0.15;
+  // Anger, tension, grudges, bad relationship, rude actor:
+  // the history between these two specific people.
+  const heat = tension * 0.35 + grudges * 0.3 +
+    Math.max(0, (person.anger ?? 1) - 4) * 0.3 +
+    Math.max(0, 5 - rel) * 0.2;
+  w.angry += heat; w.confront += heat * 0.8; w.attack += heat * 0.7;
+  w.grudge += grudges * 0.2 + tension * 0.15;
+  w.forgive -= Math.min(0.35, heat * 0.08);
+  if ((actor.annoying ?? 5) >= 8) { w.angry += 0.5; w.confront += 0.4; }
+  if ((person.annoying ?? 5) >= 8) { w.confront += 0.3; w.attack += 0.15; }
+  // Personality: grumpy loners snap, cheerful people smooth over.
+  if (person.personality <= 3) { w.angry += 0.6; w.attack += 0.35; }
+  if (person.personality >= 8) { w.forgive += 0.5; w.laugh += 0.4; w.calm += 0.4; }
+  if (person.feeling <= 3) { w.angry += 0.5; w.flee += 0.3; }
+  if (person.feeling >= 8) { w.forgive += 0.4; w.laugh += 0.3; }
+  // Body state: hurt, sick, exhausted people don't fight well.
+  if (person.health <= 3 || person.bodyHealth < 4 || person.energy <= 0) {
+    w.attack *= 0.35; w.flee += 0.8; w.submit += 0.4;
+  }
+  if (npcAge(person) < 13) { w.attack *= 0.25; w.protect *= 0.4; w.flee += 0.6; }
+  else if (npcAge(person) < 18) w.attack *= 0.7;
+  // Who it happened to matters: kin and partners get protected,
+  // parents defend their baby above almost everything.
+  if (kinVictim) {
+    w.protect += 2.2; w.attack += 1.4; w.confront += 1.2;
+    w.help += 0.8; w.forgive *= 0.25; w.laugh *= 0.2;
+  }
+  if (parentOfVictim) { w.protect += 2.5; w.attack += 1.8; w.flee *= 0.3; }
+  if (victim && relVal(person, victim) >= 8 && person !== victim) {
+    w.protect += 1; w.help += 0.5;
+  }
+  if (direct) { w.flee += 0.6; w.angry += 0.5; w.attack += 0.4; }
+  else { w.protect += 0.4; w.help += 0.4; }
+  // What happened matters: violence scares and enrages; words
+  // mostly anger/confront, and only spill into attack when
+  // tension has already built up between these two.
+  if (severe) {
+    w.flee += 0.8 * strength; w.attack += 0.5 * strength;
+    w.protect += 0.6 * strength;
+    w.laugh *= 0.3; w.forgive *= 0.5;
+  } else {
+    w.angry += 0.5; w.confront += 0.4; w.laugh += 0.2;
+    w.attack *= 0.3 + tension / 6;
+  }
+  if (kind === "kill") { w.flee += 1.5; w.attack += kinVictim ? 1.5 : 0.3; }
+  let total = 0;
+  for (const k in w) { w[k] = Math.max(0.02, w[k]); total += w[k]; }
+  let roll = Math.random() * total, outcome = "calm";
+  for (const k in w) { roll -= w[k]; if (roll <= 0) { outcome = k; break; } }
+
+  reactionDepth++;
+  try {
+    if (outcome === "flee") {
+      fleeFrom(person, actor, strength);
+    } else if (outcome === "submit") {
+      think(person, "😨 Okay... okay. Please stop");
+      person.feeling = Math.max(1, person.feeling - 0.5 * strength);
+      person.fear = Math.min(10, person.fear + 0.5 * strength);
+    } else if (outcome === "freeze") {
+      person.state = "idle";
+      person.freezeUntil = gameMinutes + 10 + Math.random() * 20;
+      person.fear = Math.min(10, person.fear + 0.7 * strength);
+      think(person, "😨 ...");
+    } else if (outcome === "angry") {
+      person.anger = Math.min(10, (person.anger ?? 1) + 2 * strength);
+      addTension(person, actor, 1);
+      adjustRel(person, actor, -0.5);
+      sayTo(person, actor, ["Hey! Watch it! 😠", "What is wrong with you? 😠",
+                            "Do that again and see 😠"], "fight");
+    } else if (outcome === "confront") {
+      person.state = "approaching";
+      person.approachTarget = actor;
+      person.anger = Math.min(10, (person.anger ?? 1) + 1.5);
+      sayTo(person, actor, ["Enough. Stop it 😠", "Back off. Now 😠",
+                            "You want a problem? 😠"], "fight");
+      // The actor may back down, or square up: their bars decide.
+      const backDown = 0.25 + Math.max(0, person.evil - actor.evil) * 0.06 +
+        Math.max(0, (person.anger ?? 1) - 6) * 0.05 -
+        Math.max(0, actor.evil - 7) * 0.08;
+      if (Math.random() < Math.max(0.03, Math.min(0.85, backDown))) {
+        fleeFrom(actor, person, 0.7);
+        actor.evilFixation = null;
+        remember(actor, `${person.name} confronted me. I backed off`);
+        addTension(person, actor, -2);
+      } else {
+        actor.anger = Math.min(10, (actor.anger ?? 1) + 1.5);
+        addTension(actor, person, 1.5);
+      }
+    } else if (outcome === "attack") {
+      sayTo(person, actor, ["Get off me! 😠", "Try that again! 😠",
+                            "I'm not scared of you! 😠",
+                            "You asked for this! 😠"], "fight");
+      const hit = hitNpc(person, actor,
+        { strength: 0.9, kind: "retaliation" });
+      if (hit && !actor.dead && opts.allowFight !== false &&
+          reactionDepth < 2 && Math.random() <
+            0.35 + Math.max(0, actor.evil - 5) * 0.06 +
+            Math.max(0, (actor.anger ?? 1) - 5) * 0.05) {
+        fightExchange(actor, person, { firstAttacker: actor });
+      } else if (hit && !actor.dead && actor.health <= 4 &&
+                 Math.random() < 0.5) {
+        // Beaten bully: some of the evil drains — or it festers.
+        if (Math.random() < 0.6) {
+          kindAct(actor, person, 0.6);
+          actor.evilFixation = null;
+          remember(actor, `${person.name} stood up to me. Maybe I went too far`);
+        } else {
+          actor.evil = clampBar(actor.evil + 0.15);
+          remember(actor, `${person.name} fought back. They'll pay`);
+        }
+      }
+    } else if (outcome === "protect") {
+      const ward = victim && victim !== person ? victim : person;
+      person.state = "approaching";
+      person.approachTarget = ward;
+      sayTo(person, actor, ["Leave them alone! 😠", "Get away from them! 😠",
+                            "You'll have to go through me 😠"], "protect");
+      ward.fear = Math.max(1, ward.fear - 0.5);
+      addTension(person, actor, 1.5);
+      // Protecting sometimes means swinging, especially kin.
+      if (npcAge(person) >= 13 && Math.random() <
+          0.25 + (kinVictim ? 0.35 : 0) +
+          Math.max(0, person.evil - 5) * 0.04 +
+          Math.max(0, (person.anger ?? 1) - 6) * 0.05) {
+        hitNpc(person, actor, { strength: 0.9, kind: "protect" });
+      } else if (Math.random() < 0.4) {
+        fleeFrom(actor, person, 0.6);
+        actor.evilFixation = null;
+      }
+      remember(person, `Protected ${ward.name} from ${actor.name}`);
+    } else if (outcome === "help") {
+      const helper = npcs.filter(o => o !== person && o !== actor &&
+          !o.dead && npcAge(o) >= 13)
+        .sort((x, y) => Math.hypot(x.x - person.x, x.y - person.y) -
+                        Math.hypot(y.x - person.x, y.y - person.y))[0];
+      if (helper) {
+        person.state = "approaching";
+        person.approachTarget = helper;
+        sayTo(person, helper, ["Help! 😨", `${actor.name} is hurting people! 😨`,
+                               "Come quick! 😨"], "help");
+        addTension(helper, actor, 2);
+        if (reactionDepth < 2 && Math.random() < 0.55)
+          reactToEvent(helper, actor, victim, kind, strength,
+                       { witness: true });
+      } else {
+        fleeFrom(person, actor, strength);
+        outcome = "flee";
+      }
+    } else if (outcome === "forgive") {
+      sayTo(person, actor, ["Stop. I forgive you. Peace?",
+                            "This isn't you. Calm down",
+                            "No more. We're better than this"], "peace");
+      addTension(person, actor, -3);
+      addTension(actor, person, -2);
+      person.anger = Math.max(1, (person.anger ?? 1) - 2);
+      kindAct(person, actor, 0.5);
+      adjustRel(person, actor, 0.5);
+      if (Math.random() < 0.3 + Math.max(0, actor.love - 5) * 0.06 -
+                            Math.max(0, actor.evil - 7) * 0.08) {
+        kindAct(actor, person, 0.5);   // mercy lands
+        actor.evilFixation = null;
+        actor.anger = Math.max(1, (actor.anger ?? 1) - 2);
+        remember(actor, `${person.name} forgave me. Confusing`);
+      }
+    } else if (outcome === "laugh") {
+      sayTo(person, actor, ["Ha! Is that all? 😄", "Pfft. Whatever 😄",
+                            "You're ridiculous 😄"], "mock");
+      person.feeling = Math.min(10, person.feeling + 0.4);
+      actor.anger = Math.min(10, (actor.anger ?? 1) + 1);
+      addTension(actor, person, 1);
+    } else if (outcome === "grudge") {
+      holdGrudge(person, actor, kind === "kill" ? "killed someone I knew"
+        : kind === "steal" ? "stole from us"
+        : kind === "scareBaby" ? "scared the baby"
+        : severe ? "hurt us" : "tormented us");
+      addTension(person, actor, 2);
+      // Retaliation may come later, when they cross paths again
+      // and the tension is still hot. Or it may fade. Dice.
+      person.retaliate = { targetId: actor.id,
+        until: gameMinutes + 12 * 60 + Math.random() * 36 * 60 };
+      think(person, `😠 ${actor.name}. Later.`);
+    } else {   // calm
+      person.anger = Math.max(1, (person.anger ?? 1) - 1);
+      addTension(person, actor, -1);
+      think(person, "Not worth it. Breathe.");
+    }
+  } finally { reactionDepth--; }
+  return outcome;
+}
+
+function evilWitnesses(actor, victim, strength, kind) {
   for (const o of npcs) {
     if (o === actor || o === victim || o.dead || npcAge(o) < 4) continue;
     if (Math.hypot(o.x - actor.x, o.y - actor.y) > 0.16) continue;
@@ -151,53 +728,18 @@ function evilWitnesses(actor, victim, strength) {
     adjustRel(o, actor, -0.4 * strength);
     if (Math.random() < 0.6)
       remember(o, `Saw ${actor.name} being cruel to ${victim.name}`);
+    // Witnesses don't just watch by script: each rolls their
+    // own reaction from their own bars.
+    if (Math.random() < 0.75)
+      reactToEvent(o, actor, victim, kind || "cruel", strength,
+                   { witness: true });
   }
 }
-// Victims react from who they are: flee, fight back, or submit.
-function victimReact(victim, actor, strength) {
-  ensureTraits(victim); ensureTraits(actor);
-  victim.upsetTimer = Math.max(victim.upsetTimer || 0, 4);
-  const canFight = npcAge(victim) >= 13 &&
-    (victim.evil >= 7 || (victim.anger ?? 1) >= 8 || victim.personality <= 2);
-  if (canFight && Math.random() < 0.45) {
-    // Fighting back can soften a beaten bully — or enrage them.
-    actor.health = Math.max(1, actor.health - 1);
-    actor.anger = Math.min(10, (actor.anger ?? 1) + 2);
-    actor.fear = Math.min(10, actor.fear + 0.5);
-    sayTo(victim, actor, ["Get off me! 😠", "Try that again! 😠",
-                           "I'm not scared of you! 😠"], "fight");
-    if (actor.health <= 4 && Math.random() < 0.5) {
-      kindAct(actor, victim, 0.6);   // beaten: some of the evil drains
-      actor.evilFixation = null;
-      remember(actor, `${victim.name} stood up to me. Maybe I went too far`);
-    } else {
-      actor.evil = clampBar(actor.evil + 0.15);   // enraged
-      remember(actor, `${victim.name} fought back. They'll pay`);
-    }
-    return "fightback";
-  }
-  if (victim.fear >= 7.5) {
-    think(victim, "😨 Okay... okay. Please stop");
-    victim.feeling = Math.max(1, victim.feeling - 0.5 * strength);
-    return "submit";
-  }
-  if (victim.fear >= 5 || victim.love >= 8 || victim.evil <= 3) {
-    // Flee: run away from the evil one and keep distance a while.
-    const dx = victim.x - actor.x, dy = victim.y - actor.y;
-    const d = Math.hypot(dx, dy) || 0.01;
-    victim.state = "wandering";
-    victim.wanderTarget = {
-      x: Math.max(0.03, Math.min(9.9, victim.x + dx / d * 0.22)),
-      y: Math.max(0.05, Math.min(0.62, victim.y + dy / d * 0.14)),
-    };
-    victim.drinkTimer = 0;
-    victim.fleeFromId = actor.id;
-    victim.fleeUntil = gameMinutes + 180;
-    think(victim, "😨 Stay away from me!");
-    return "flee";
-  }
-  victim.anger = Math.min(10, (victim.anger ?? 1) + 1.5 * strength);
-  return "angry";
+// Victims react from who they are — the full emergent roll.
+function victimReact(victim, actor, strength, kind) {
+  if (!victim || victim.dead || !actor || actor.dead) return "none";
+  return reactToEvent(victim, actor, victim, kind || "attack",
+                      strength, { direct: true });
 }
 
 // Evil dialogue pools. Mid-evil is snide; super-evil is openly
@@ -353,7 +895,16 @@ function applyEvilTalk(a, b, kind) {
     }
     return;
   }
-  if (!strength) return;
+  if (!strength) {
+    // Kind/peaceful talk defuses tension between these two.
+    if (["kind", "cheerful", "peace", "share", "thanks", "greeting",
+         "love", "play", "plan"].includes(kind)) {
+      addTension(b, a, -1.5);
+      addTension(a, b, -1);
+      b.anger = Math.max(1, (b.anger ?? 1) - 0.5);
+    }
+    return;
+  }
   ensureTraits(a); ensureTraits(b);
   b.fear = Math.min(10, b.fear + 0.45 * strength);
   b.feeling = Math.max(1, b.feeling - 0.55 * strength);
@@ -367,6 +918,19 @@ function applyEvilTalk(a, b, kind) {
   if (strength >= 0.9 && Math.random() < 0.5)
     holdGrudge(b, a, kind === "rudeQuestion" ? "asked me horrible questions"
                                              : "threatened me");
+  // Words build tension between these two specific people.
+  // Enough rude questions/threats and it can spill over right
+  // there — confrontation, flight, forgiveness, or a swing —
+  // rolled from the listener's bars, never scripted.
+  const tension = addTension(b, a, 1.2 * strength);
+  if (tension >= 6 || (b.anger ?? 1) >= 9) {
+    const snapChance = Math.max(0.02, Math.min(0.5,
+      0.08 + Math.max(0, tension - 6) * 0.06 +
+      Math.max(0, b.evil - 5) * 0.02 - Math.max(0, b.love - 5) * 0.02 +
+      Math.max(0, (b.anger ?? 1) - 7) * 0.04));
+    if (Math.random() < snapChance)
+      reactToEvent(b, a, b, kind, strength, { direct: true, fromTalk: true });
+  }
 }
 
 // One erratic evil act. Random kind, random target, random timing
@@ -391,7 +955,7 @@ function evilAct(npc, forcedTarget, forcedKind) {
     if (npcAge(npc) >= 13) addKind("shove", 1);
     if (crops.length) addKind("trample", 1);
   } else {
-    addKind("threaten", 4); addKind("shove", 3); addKind("stalk", 3);
+    addKind("threaten", 4); addKind("shove", 3); addKind("attack", 2); addKind("stalk", 3);
     addKind("steal", 3); addKind("demand", 2); addKind("mock", 3);
     addKind("moodSwing", 3); addKind("selfTalk", 2); addKind("laugh", 2);
     if (crops.length) addKind("trample", 2);
@@ -435,8 +999,8 @@ function evilAct(npc, forcedTarget, forcedKind) {
       sayTo(npc, target, ["Oops. Was that yours? 😄", "Your crops looked thirsty. For feet 😄",
                           "Grow it again. I'll be back"], "mock");
       holdGrudge(target, npc, "trampled our crops");
-      evilWitnesses(npc, target, 0.8);
-      victimReact(target, npc, 0.8);
+      evilWitnesses(npc, target, 0.8, "trample");
+      victimReact(target, npc, 0.8, "trample");
     } else think(npc, "😄 Trample trample");
     remember(npc, "Trampled the crops for fun");
     return kind;
@@ -458,10 +1022,10 @@ function evilAct(npc, forcedTarget, forcedKind) {
       if (Math.hypot(parent.x - npc.x, parent.y - npc.y) < 0.2) {
         sayTo(parent, npc, ["Stay away from my baby! 😠",
                             "Touch my child again and I'll kill you 😠"], "fight");
-        victimReact(parent, npc, 1);   // parent may fight back
+        reactToEvent(parent, npc, baby, "scareBaby", 1.2, { witness: true });
       }
     }
-    evilWitnesses(npc, baby, 0.9);
+    evilWitnesses(npc, baby, 0.9, "scareBaby");
     return kind;
   }
   if (!target) return null;
@@ -480,19 +1044,25 @@ function evilAct(npc, forcedTarget, forcedKind) {
     return kind;
   }
   if (kind === "shove" && npcAge(npc) >= 13 && npcAge(target) >= 4) {
-    target.health = Math.max(1, target.health - 1);   // hurt, not killed
-    const dx = target.x - npc.x, dy = target.y - npc.y;
-    const d = Math.hypot(dx, dy) || 0.01;
-    target.x = Math.max(0.02, Math.min(9.9, target.x + dx / d * 0.03));
-    target.y = Math.max(0.03, Math.min(0.65, target.y + dy / d * 0.02));
-    cruelAct(npc, target, 1.1);
-    adjustRel(target, npc, -1);
+    // A shove is a real hit now: HP drops with no floor, and
+    // shoving someone already weakened can kill them.
+    const hit = hitNpc(npc, target, { strength: 0.75, kind: "shove" });
     sayTo(npc, target, ["Move! 😠", "Down you go 😄", "Oops. My hands slipped 😄",
                         "That's where you belong. On the ground"], "fight");
-    holdGrudge(target, npc, "shoved me for no reason");
     remember(npc, `Shoved ${target.name} just because I could`);
-    evilWitnesses(npc, target, 1);
-    victimReact(target, npc, 1.1);
+    evilWitnesses(npc, target, 1, "shove");
+    if (hit && !target.dead) victimReact(target, npc, 1.1, "shove");
+    return kind;
+  }
+  if (kind === "attack" && npcAge(npc) >= 13 && npcAge(target) >= 4) {
+    // Outright attack: harder hits, and the victim/witnesses
+    // react however their bars roll. Repeated attacks kill.
+    sayTo(npc, target, ["I'll hurt you! 😠", "You're mine to hurt 😠",
+                        "Weak. I'll crush you 😠", "Die! 😠"], "fight");
+    const hit = hitNpc(npc, target, { strength: 1.15, kind: "attack" });
+    remember(npc, `Attacked ${target.name}`);
+    evilWitnesses(npc, target, 1.2, "attack");
+    if (hit && !target.dead) victimReact(target, npc, 1.3, "attack");
     return kind;
   }
   if (kind === "steal" || kind === "demand") {
@@ -507,15 +1077,15 @@ function evilAct(npc, forcedTarget, forcedKind) {
                           "You weren't going to eat that"], "steal");
       holdGrudge(target, npc, `stole my ${food}`);
       remember(npc, `Took ${food} from ${target.name}`);
-      evilWitnesses(npc, target, 1);
-      victimReact(target, npc, 1);
+      evilWitnesses(npc, target, 1, "steal");
+      victimReact(target, npc, 1, "steal");
     } else {
       cruelAct(npc, target, 0.7);
       adjustRel(target, npc, -0.6);
       sayTo(npc, target, ["Give me your food. Now 😠", "Feed me or else 😠",
                           "I'm hungry. Fix it"], "demand");
       holdGrudge(target, npc, "demanded my food");
-      victimReact(target, npc, 0.7);
+      victimReact(target, npc, 0.7, "demand");
     }
     return kind;
   }
@@ -530,8 +1100,8 @@ function evilAct(npc, forcedTarget, forcedKind) {
       "mock");
     holdGrudge(target, npc, "laughed at my pain");
     remember(npc, `Laughed at ${target.name}. Felt alive`);
-    evilWitnesses(npc, target, 0.7);
-    victimReact(target, npc, 0.8);
+    evilWitnesses(npc, target, 0.7, "mock");
+    victimReact(target, npc, 0.8, "mock");
     return kind;
   }
   if (kind === "threaten") {
@@ -544,8 +1114,8 @@ function evilAct(npc, forcedTarget, forcedKind) {
                              "I know where you sleep 😠"], "threat");
     holdGrudge(target, npc, "threatened me out of nowhere");
     remember(npc, `Threatened ${target.name}. Their fear feeds me`);
-    evilWitnesses(npc, target, 0.8);
-    victimReact(target, npc, 0.9);
+    evilWitnesses(npc, target, 0.8, "threaten");
+    victimReact(target, npc, 0.9, "threaten");
     return kind;
   }
   // mock / rude question as a drive-by act
@@ -582,6 +1152,35 @@ function evilTick(npc, dt) {
       npc.drinkTimer = 0;
       npc.fear = Math.min(10, npc.fear + 0.02 * dt);
       return true;
+    }
+  }
+  // Held grudges and built-up tension spill over later, for
+  // anyone — not just evil people. When they cross paths again
+  // with tension still hot, the reaction rolls then and there.
+  if (npc.retaliate) {
+    if (gameMinutes >= npc.retaliate.until) {
+      npc.retaliate = null;   // it faded, or they let it go
+      if (Math.random() < 0.5) npc.anger = Math.max(1, (npc.anger ?? 1) - 1);
+    } else {
+      const t = npcs.find(o => o.id === npc.retaliate.targetId && !o.dead);
+      if (!t) npc.retaliate = null;
+      else if (Math.hypot(t.x - npc.x, t.y - npc.y) < 0.12 &&
+               Math.random() < dt / 30 * (0.4 + tensionOf(npc, t) / 5)) {
+        npc.retaliate = null;
+        reactToEvent(npc, t, npc, "grudge", 1, { direct: true });
+        return true;
+      }
+    }
+  }
+  if (npc.tension) {
+    for (const otherId in npc.tension) {
+      if (npc.tension[otherId] < 8) continue;
+      const t = npcs.find(o => o.id === Number(otherId) && !o.dead);
+      if (t && Math.hypot(t.x - npc.x, t.y - npc.y) < 0.1 &&
+          Math.random() < dt / 45) {
+        reactToEvent(npc, t, npc, "tension", 1, { direct: true });
+        return true;
+      }
     }
   }
   if (npc.evil < 5) return false;
@@ -679,6 +1278,8 @@ function makeNpc(id, x, y, ageYears, gender) {
            "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
     relationships: {},   // id -> { name, value 1-10, family, metDay }
     talkMemory: {},      // otherId -> recent spoken lines with that person
+    tension: {},         // otherId -> built-up tension with that person
+    grudges: {},
     commLog: [],         // who said what, for building on past talks
     ageDays: Math.max(0, (ageYears - 1) * 12),
     gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
@@ -1406,8 +2007,7 @@ function advanceTime(minutes) {
       npc.coldTimer = (npc.coldTimer || 0) + minutes;
       npc.health = Math.max(1, npc.health - minutes / 60);
       if (npc.coldTimer >= 24 * 60) {
-        npc.health = 0;
-        npc.dead = true;
+        killNpc(npc, null, "freezing");
       }
     } else {
       npc.coldTimer = 0;
@@ -1438,6 +2038,14 @@ function advanceTime(minutes) {
     npc.feeling = Math.max(1, Math.min(10, npc.feeling));
     if (npc.talkCooldown > 0) npc.talkCooldown -= minutes;
     if (npc.upsetTimer > 0) npc.upsetTimer -= minutes;
+    // Tension between specific people cools slowly (0.25/hour);
+    // kind talk and peace cool it fast, cruelty heats it fast.
+    if (npc.tension) {
+      for (const otherId in npc.tension) {
+        npc.tension[otherId] -= minutes / 240;
+        if (npc.tension[otherId] < 0.05) delete npc.tension[otherId];
+      }
+    }
     // Intelligence is lowered by being poisoned, hurt, or living
     // with poop near the house, crops or water.
     let intDrain = 0;
@@ -1706,27 +2314,7 @@ function advanceTime(minutes) {
       npc.energy -= minutes / 600;   // slow passive drain; work and movement cost the rest
     }
     if (npc.starveTimer >= (npcAge(npc) < 2 ? 12 : 24) * 60) {
-      npc.health = 0;
-      npc.dead = true;
-      npc.crying = false;
-      // Losing a child changes the parents permanently.
-      for (const parent of npcs.filter(o => o.id === npc.parentId ||
-                                            o.id === npc.secondParentId)) {
-        parent.feeling = 1;
-        parent.personality = Math.max(1, parent.personality - 2);
-        parent.fear = Math.min(10, parent.fear + 2);
-        parent.vitality = Math.max(5, parent.vitality - 20);
-        parent.griefUntil = gameMinutes + 30 * 1440;
-        parent.lostChild = npc.name;
-        parent.empathy = Math.max(0, (parent.empathy ?? 10) - 3);
-        ensureTraits(parent);
-        parent.love = clampBar(parent.love + 0.5);   // loss deepens love
-        parent.annoying = clampBar(parent.annoying + 0.3);
-        parent.learnDrive = (parent.learnDrive || 0) + 1;   // loss drives learning
-        parent.intelligence = Math.min(1000, parent.intelligence + 60);
-        remember(parent, `${npc.name} died. I failed my child`);
-        think(parent, `No... ${npc.name}... 😭`);
-      }
+      killNpc(npc, null, "starvation");
     }
     npc.prevHunger = npc.hunger;
     npc.prevWater = npc.water;
@@ -1754,23 +2342,16 @@ function advanceTime(minutes) {
       npc.childId !== o.id &&   // never their own baby
       Math.hypot(o.x - npc.x, o.y - npc.y) < 0.12);
     if (!victim) continue;
-    victim.health = Math.max(0, victim.health - 3);
-    npc.empathy = Math.max(0, (npc.empathy ?? 10) - 2);
-    cruelAct(npc, victim, 2);   // evil up, love down, victim scared
-    if (npc.relationships[victim.id])
-      npc.relationships[victim.id].value =
-        Math.max(1, npc.relationships[victim.id].value - 2);
-    if (victim.relationships[npc.id])
-      victim.relationships[npc.id].value =
-        Math.max(1, victim.relationships[npc.id].value - 3);
-    remember(victim, `${npc.name} attacked me while starving`);
     sayTo(npc, victim, ["😠 Survival first...", "😠 I need it more than you", "😠 Starving. Move"], "fight");
     remember(npc, `Attacked ${victim.name} while starving`);
-    if (victim.health <= 0) {
-      victim.dead = true;
-      cruelAct(npc, null, 2);   // killing marks them further
+    const hit = hitNpc(npc, victim, { strength: 1.6, kind: "starving attack" });
+    npc.empathy = Math.max(0, (npc.empathy ?? 10) - 1);
+    if (hit && victim.dead) {
       npc.hunger = Math.min(10, npc.hunger + 6);
       remember(npc, `Ate to survive. Empathy fading`);
+    } else if (hit) {
+      victimReact(victim, npc, 1.4, "attack");
+      evilWitnesses(npc, victim, 1.2, "attack");
     }
   }
   // First thing: go up to each other, stop, inspect and
@@ -1836,6 +2417,7 @@ function advanceTime(minutes) {
             a.anger = Math.min(10, (a.anger ?? 1) + 4);
             think(a, "😨😠 Stay back!");
             a.relationships[b.id] = { name: b.name, value: 1, family: false, metDay: 1 };
+            addTension(a, b, 3);
           } else {
             think(a, "🤔🧐 Who is this? Safe?");
           }
@@ -1955,6 +2537,7 @@ function advanceTime(minutes) {
             if (other.relationships[me.id])
               other.relationships[me.id].value =
                 clampBar(other.relationships[me.id].value + 0.8);
+            addTension(other, me, -2); addTension(me, other, -1);
             sayTo(me, other, [`Here, take my ${myFood}. Eat`, `Take this ${myFood}, you need it`, `Eat. I have enough ${myFood}`], "share");
             remember(me, `Shared ${myFood} with ${other.name}`);
             remember(other, `${me.name} shared food with me`);
@@ -2099,35 +2682,32 @@ function advanceTime(minutes) {
         sayTo(leaver, leaver === a ? b : a, ["😠 I'm leaving. Starting again elsewhere", "😠 I'm done here. Moving on", "😠 New home. Away from you"], "leave");
         remember(leaver, `Left. New home, new fire, new hut`);
         leaver.state = "returning";
-      } else if (relAB <= 3 && bothAdults && Math.random() < hostility) {
-        // The more evil/angry one is the aggressor; defending
-        // yourself barely marks you, starting it does.
-        const aggressor = (a.evil + (a.anger ?? 1)) >= (b.evil + (b.anger ?? 1)) ? a : b;
+      } else if (bothAdults && (relAB <= 3 ||
+                 tensionOf(a, b) >= 7 || tensionOf(b, a) >= 7) &&
+                 Math.random() < hostility +
+                   Math.max(tensionOf(a, b), tensionOf(b, a)) * 0.03) {
+        // A real fight: hit by hit, escalating or de-escalating
+        // by their bars and the dice. HP has no floor — someone
+        // weakened can die, someone merciful can end it in peace.
+        const score = p => p.evil + (p.anger ?? 1) +
+          tensionOf(p, p === a ? b : a) + Math.random() * 4;
+        const aggressor = score(a) >= score(b) ? a : b;
         const defender = aggressor === a ? b : a;
-        a.health = Math.max(1, a.health - 1);
-        b.health = Math.max(1, b.health - 1);
-        a.fear = Math.min(10, a.fear + 1);
-        b.fear = Math.min(10, b.fear + 1);
-        a.feeling = Math.max(1, a.feeling - 1);
-        b.feeling = Math.max(1, b.feeling - 1);
-        cruelAct(aggressor, defender, 1);
-        defender.evil = clampBar(defender.evil + 0.1);
-        defender.love = clampBar(defender.love - 0.1);
-        if (a.relationships[b.id]) a.relationships[b.id].value =
-          Math.max(1, a.relationships[b.id].value - 0.5);
-        if (b.relationships[a.id]) b.relationships[a.id].value =
-          Math.max(1, b.relationships[a.id].value - 0.5);
         sayTo(aggressor, defender, aggressor.evil >= 8 ? ["I'll hurt you! 😠", "You're mine to hurt 😠", "Weak. I'll crush you 😠"] : ["Back off! 😠", "Get away from me! 😠", "Enough! 😠"], "fight");
         sayLater(defender, aggressor, ["You back off! 😠", "Don't touch me! 😠", "Fight me then! 😠"], "fight", 1000);
         remember(aggressor, `Attacked ${defender.name}`);
         remember(defender, `${aggressor.name} attacked me`);
-        holdGrudge(defender, aggressor, "attacked me");
-        if (aggressor.evil >= 8 && defender.evil <= 3 && defender.love >= 7 &&
+        const result = fightExchange(aggressor, defender,
+                                     { firstAttacker: aggressor });
+        evilWitnesses(aggressor, defender, 1, "fight");
+        if (!aggressor.dead && !defender.dead &&
+            aggressor.evil >= 8 && defender.evil <= 3 &&
+            defender.love >= 7 && result.outcome === "peace" &&
             Math.random() < 0.4) {
           kindAct(aggressor, defender, 0.8);
           aggressor.evilFixation = null;
           remember(aggressor, `${defender.name} showed me mercy. Confusing`);
-        } else if (defender.evil >= 8) {
+        } else if (!aggressor.dead && defender.evil >= 8) {
           aggressor.evil = clampBar(aggressor.evil + 0.15);
           remember(aggressor, `${defender.name} is like me. War, then`);
         }
@@ -2135,6 +2715,7 @@ function advanceTime(minutes) {
                  Math.random() < 0.4) {
         // Making peace instead of fighting: love at work.
         kindAct(a, b, 0.7); kindAct(b, a, 0.7);
+        addTension(a, b, -4); addTension(b, a, -4);
         if (a.relationships[b.id]) a.relationships[b.id].value =
           clampBar(a.relationships[b.id].value + 0.5);
         if (b.relationships[a.id]) b.relationships[a.id].value =
@@ -2806,7 +3387,8 @@ function updateNpc(npc, dt, w, h) {
   // near home, cry when they need something, and wait for care.
   if (npcAge(npc) < 2) {
     npc.state = "infant";
-    const parent = npcs.find(o => o.id === npc.parentId);
+    const parent = npcs.find(o => !o.dead && (o.id === npc.parentId ||
+      o.id === npc.secondParentId || o.id === npc.caregiverId));
     if (parent && (parent.insideHut || parent.state === "sleeping" ||
                    parent.state === "toBed")) {
       // Parent always brings the baby inside and to bed.
@@ -2931,7 +3513,7 @@ function updateNpc(npc, dt, w, h) {
   else if (critical === "food" && !doingFood) startNeed(npc, "food", w, h);
   else if (critical === "warmth" && !doingWarmth) startNeed(npc, "warmth", w, h);
   else if (npc.state === "sleeping" && (npc.hunger <= 3 || npc.water <= 3 ||
-           npcs.some(o => o.crying && (o.parentId === npc.id || o.secondParentId === npc.id)))) {
+           npcs.some(o => !o.dead && o.crying && (o.parentId === npc.id || o.secondParentId === npc.id || o.caregiverId === npc.id)))) {
     // Baby crying wakes the parent too.
     // Super hungry or thirsty wakes him up, so he never starts
     // dying in his sleep if he went to bed low. He eats/drinks,
@@ -2940,17 +3522,18 @@ function updateNpc(npc, dt, w, h) {
   }
   else if (!critical && !["toCare","caring","toFetchFood","fetchingFood","toFetchWater","fetchingWater"].includes(npc.state) &&
            gameMinutes >= (npc.careRefuseUntil || 0) &&
-           npcs.some(o => o !== npc && npcAge(o) < 2 &&
-                          (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id) ? 7 : 5) ||
+           npcs.some(o => o !== npc && !o.dead && npcAge(o) < 2 &&
+                          (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id || o.caregiverId === npc.id) ? 7 : 5) ||
                            o.water <= 5 || o.bathroom >= 7 || o.crying))) {
     // Take care of the infant: feed, water, clean. But a
     // super-evil or loveless adult sometimes refuses — more
     // often for someone else's baby than their own — and
     // neglecting a crying baby marks them.
     ensureTraits(npc);
-    const needyBaby = npcs.find(o => o !== npc && npcAge(o) < 2);
+    const needyBaby = npcs.find(o => o !== npc && !o.dead && npcAge(o) < 2);
     const ownBaby = needyBaby && (needyBaby.parentId === npc.id ||
-                                  needyBaby.secondParentId === npc.id);
+                                  needyBaby.secondParentId === npc.id ||
+                                  needyBaby.caregiverId === npc.id);
     const refuseChance = Math.max(0,
       (npc.evil - 6) * 0.12 + (3 - npc.love) * 0.06 -
       (ownBaby ? 0.25 : 0) + (npc.feeling <= 3 ? 0.08 : 0));
@@ -4919,6 +5502,8 @@ window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, ce
                    kindAct, cruelAct, ensureTraits, rollTrait10,
                    conversationLines, sayTo, recordSpoken, pairTalkMemory,
                    evilAct, evilTick, evilDialogue, applyEvilTalk, victimReact,
+                   hitNpc, killNpc, reactToEvent, fightExchange,
+                   tensionOf, addTension, attackDamage, isKin,
                    greetedRecently, recentlySaidTo, isGreetingLine, think };
 </script>
 </body>
