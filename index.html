@@ -86,18 +86,41 @@ function ensureTraits(npc) {
   npc.evil = clampBar(npc.evil);
   npc.annoying = clampBar(npc.annoying);
   npc.love = clampBar(npc.love);
+  npc.chatty = clampBar(npc.chatty);
+  if (!Number.isFinite(npc.empathy)) npc.empathy = rollTrait10();
+  npc.empathy = Math.max(0, Math.min(10, npc.empathy));
+  if (!Number.isFinite(npc.anger)) npc.anger = 1;
+  npc.anger = clampBar(npc.anger);
+  if (!Number.isFinite(npc.safety)) npc.safety = 10;
+  npc.safety = clampBar(npc.safety);
+  // No NaN bar ever reaches the UI or the brain: any core bar
+  // that went non-finite (bad spawn, old save, math slip) resets
+  // to a sane default instead of poisoning every system.
+  for (const [key, def] of [["health",10],["hunger",10],["water",10],
+      ["warmth",10],["feeling",5],["energy",10],["bathroom",0],
+      ["bodyHealth",10],["fear",5],["vitality",50],["personality",5],
+      ["intelligence",200],["language",0]]) {
+    if (!Number.isFinite(npc[key])) npc[key] = def;
+  }
   return npc;
 }
 // A kind act softens the doer and warms the receiver.
 function kindAct(npc, other, strength = 1) {
   ensureTraits(npc);
-  npc.evil = clampBar(npc.evil - 0.3 * strength);
+  // Evil sticks: the more evil someone is, the less one kind act
+  // or friendly talk softens them. Super-evil (8-10) barely moves
+  // from talk; real change needs repeated real kindness over time.
+  const soften = npc.evil >= 8 ? 0.22 : npc.evil >= 6 ? 0.5 : 1;
+  npc.evil = clampBar(npc.evil - 0.3 * strength * soften);
+  npc.empathy = Math.min(10, npc.empathy + 0.15 * strength);
   npc.love = clampBar(npc.love + 0.3 * strength);
   npc.annoying = clampBar(npc.annoying - 0.1 * strength);
   if (other && other !== npc) {
     ensureTraits(other);
     other.love = clampBar(other.love + 0.12 * strength);
-    other.evil = clampBar(other.evil - 0.04 * strength);
+    other.evil = clampBar(other.evil - 0.04 * strength *
+      (other.evil >= 8 ? 0.25 : 1));
+    other.empathy = Math.min(10, other.empathy + 0.08 * strength);
     other.annoying = clampBar(other.annoying - 0.06 * strength);
     other.feeling = Math.min(10, other.feeling + 0.4 * strength);
     other.fear = Math.max(1, other.fear - 0.2 * strength);
@@ -106,7 +129,9 @@ function kindAct(npc, other, strength = 1) {
 // A cruel act hardens the doer and hurts/scares the victim.
 function cruelAct(npc, other, strength = 1) {
   ensureTraits(npc);
-  npc.evil = clampBar(npc.evil + 0.4 * strength);
+  // Cruelty hardens faster than kindness softens.
+  npc.evil = clampBar(npc.evil + 0.5 * strength);
+  npc.empathy = Math.max(0, npc.empathy - 0.25 * strength);
   npc.love = clampBar(npc.love - 0.3 * strength);
   npc.annoying = clampBar(npc.annoying + 0.1 * strength);
   if (other && other !== npc) {
@@ -524,7 +549,8 @@ function reactToEvent(person, actor, victim, kind, strength = 1, opts = {}) {
   w.freeze += Math.max(0, person.fear - 7) * 0.4;
   w.attack += Math.max(0, person.evil - 4) * 0.45;
   w.confront += Math.max(0, person.evil - 4) * 0.2;
-  w.forgive += Math.max(0, person.love - 4) * 0.45;
+  w.forgive += Math.max(0, person.love - 4) * 0.45 +
+    Math.max(0, (person.empathy ?? 5) - 5) * 0.25;
   w.protect += Math.max(0, person.love - 4) * 0.3;
   w.calm += Math.max(0, person.love - 4) * 0.25;
   w.attack -= Math.max(0, person.love - 5) * 0.12;
@@ -1256,7 +1282,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     love: clampBar(Math.round(rollTrait10() * 0.75 + (11 - evilRoll) * 0.25 +
                               (Math.random() - 0.5))),
     chatty: rollTrait10(),
-    empathy: 10, anger: 1, safety: 10,
+    empathy: rollTrait10(), anger: 1, safety: 10,
     sight: 1 + Math.floor(Math.random() * 10),   // eyesight 1-10
     energy: 10, maxEnergy: 10, energyCap: 10,
     bathroom: 0,   // 0 empty, 10 instant relief
@@ -2029,6 +2055,8 @@ function advanceTime(minutes) {
     if (npc.bodyHealth < 4) moodTarget -= 1.5;
     if (npc.handsDirty) moodTarget -= 1;
     if (npc.fear >= 8) moodTarget -= 1.5;
+    if ((npc.safety ?? 10) <= 3) moodTarget -= 1.5;
+    if ((npc.empathy ?? 5) <= 2) moodTarget -= 0.5;
     if (poops.some(p => poopNearLiving(npc, p.x, p.y, window.innerHeight))) moodTarget -= 1;
     if (npc.state === "wandering" || npc.state === "warming" ||
         npc.state === "sleeping" || npc.state === "resting") moodTarget += 1.5;
@@ -2171,6 +2199,30 @@ function advanceTime(minutes) {
       remember(npc, `Grew into a ${stageNow.toLowerCase()}`);
     }
     npc.lastStage = stageNow;
+    // Plans end: remembered once, then cleared, so talk follow-ups
+    // and work priorities never chase a stale plan forever.
+    if (npc.plan && npc.planUntil && gameMinutes >= npc.planUntil) {
+      remember(npc, `Plan finished: ${npc.plan}`);
+      npc.plan = null; npc.planUntil = 0;
+    }
+    // Safety for everyone, not just babies: nearby evil/threats,
+    // low HP, darkness without shelter all make a person feel
+    // unsafe, which feeds fear and mood below.
+    if (npcAge(npc) >= 4) {
+      let safe = 10;
+      for (const o of npcs) {
+        if (o === npc || o.dead || npcAge(o) < 4) continue;
+        const d = Math.hypot(o.x - npc.x, o.y - npc.y);
+        if (d < 0.15) safe -= Math.max(0, (o.evil ?? 5) - 5) * (0.15 - d) * 8;
+        safe -= tensionOf(npc, o) * (d < 0.15 ? 0.25 : 0.05);
+      }
+      if (npc.health < 4) safe -= 2;
+      if (darkness() > 0.4 && !campfire && !npc.insideHut) safe -= 1.5;
+      if (npc.insideHut || nearFire(npc)) safe += 1;
+      npc.safety = Math.max(1, Math.min(10, (npc.safety ?? 10) +
+        (Math.max(1, Math.min(10, safe)) - (npc.safety ?? 10)) * minutes / 30));
+      if (npc.safety <= 3) npc.fear = Math.min(10, npc.fear + minutes / 60);
+    }
     // Vitality 1-100, the brain that runs all needs: it rises
     // and falls whenever any other bar gains or loses points,
     // and fluctuates on its own like a living brain.
@@ -2524,9 +2576,13 @@ function advanceTime(minutes) {
         const theirFood = other.inventory.bread > 0 ? "bread" :
                           other.inventory.mushroom > 0 ? "mushroom" : null;
         if (other.hunger <= 4 && myFood) {
+          // The hungry one asks first — need drives the social act.
+          if (other.hunger <= 3 && Math.random() < 0.6)
+            sayTo(other, me, ["Please... I'm starving. Any food?",
+              "So hungry. Can you share?", "Food? Please, I need it"], "beg");
           const shareChance = Math.max(0.02, Math.min(0.95,
             0.35 + (me.love - 5) * 0.09 - (me.evil - 5) * 0.08 +
-            (relNow - 5) * 0.04));
+            ((me.empathy ?? 5) - 5) * 0.05 + (relNow - 5) * 0.04));
           if (Math.random() < shareChance) {
             me.inventory[myFood] -= 1;
             other.inventory[myFood] += 1;
@@ -2543,6 +2599,7 @@ function advanceTime(minutes) {
             remember(other, `${me.name} shared food with me`);
           } else if (me.evil >= 7) {
             cruelAct(me, other, 0.5);   // refusing a hungry friend
+            addTension(other, me, 1.5);
             sayTo(me, other, ["Mine. Get your own", "No. Find your own food", "Not sharing. Mine"], "refuse");
             remember(other, `${me.name} refused to share food`);
           }
@@ -2557,6 +2614,25 @@ function advanceTime(minutes) {
           sayTo(other, me, ["Hey! That was mine! 😠", "Thief! Give it back 😠", "You stole from me! 😠"], "fight");
           remember(me, `Stole ${theirFood} from ${other.name}`);
           remember(other, `${me.name} stole my ${theirFood}`);
+        }
+      }
+      // Needs are social: a cold or sick person gets invited to
+      // the fire/hut by someone who cares; evil people mock instead.
+      for (const [me, other] of [[a, b], [b, a]]) {
+        if (npcAge(me) < 4 || npcAge(other) < 4) continue;
+        if ((other.warmth <= 3 || other.flu || other.bodyHealth < 4) &&
+            (campfire || hut) && Math.random() < 0.5) {
+          if (me.evil >= 8) {
+            sayTo(me, other, ["Freeze then. Not my fire", "Sick? Stay away from me"], "refuse");
+            cruelAct(me, other, 0.3); addTension(other, me, 1);
+          } else if (me.love >= 5 || (me.empathy ?? 5) >= 6) {
+            sayTo(me, other, [campfire ? "Come warm by the fire. You're freezing"
+                                       : "Rest inside. You look sick",
+              "Sit. Rest. I'll watch over you"], "care");
+            kindAct(me, other, 0.6);
+            other.state = campfire ? "warming" : "returning";
+            remember(other, `${me.name} looked after me when I was ${other.flu ? "sick" : "cold"}`);
+          }
         }
       }
       // They actually talk: lines shaped by compatibility and
@@ -2655,6 +2731,13 @@ function advanceTime(minutes) {
           const key = unknown[Math.floor(Math.random() * unknown.length)];
           learner.discoveries.push(key);
           learner.intelligence = Math.min(1000, learner.intelligence + 10);
+          // Taught knowledge is usable knowledge, not just a label.
+          const unlock = { farming: "farmWheat", storing: "storeFood",
+            wood: "chopTrees", woodcraft: "craftWood", bread: "craftBread",
+            hut: "buildHut", cleaning: "cleaning" }[key];
+          if (unlock) learner.knowledge[unlock] = true;
+          learner.language = Math.min(100, (learner.language || 0) +
+            0.2 + (learner.chatty ?? 5) * 0.05 + (teacher.chatty ?? 5) * 0.03);
           kindAct(teacher, learner, 0.5);   // teaching is kindness
           remember(learner, `${teacher.name} taught me about ${key}`);
           sayTo(learner, teacher, [`Thanks for teaching me, ${teacher.name}`, "Thank you. I understand now", "You taught me something real. Thanks"], "thanks");
@@ -2711,7 +2794,8 @@ function advanceTime(minutes) {
           aggressor.evil = clampBar(aggressor.evil + 0.15);
           remember(aggressor, `${defender.name} is like me. War, then`);
         }
-      } else if (relAB <= 3 && bothAdults && (a.love >= 7 || b.love >= 7) &&
+      } else if (relAB <= 3 && bothAdults && (a.love >= 7 || b.love >= 7 ||
+                 (a.empathy ?? 5) >= 8 || (b.empathy ?? 5) >= 8) &&
                  Math.random() < 0.4) {
         // Making peace instead of fighting: love at work.
         kindAct(a, b, 0.7); kindAct(b, a, 0.7);
@@ -2909,7 +2993,7 @@ function drawGrass(x, y, scale, lean) {
 }
 
 function drawBar(y, value, max, color, label) {
-  const x = 100, w = 160, h = 20;
+  const x = 100, w = 160, h = 17;
   // Label beside the bar.
   if (label) {
     ctx.fillStyle = "#ffffff";
@@ -2949,26 +3033,26 @@ function drawBar(y, value, max, color, label) {
 
 function drawBars() {
   const npc = ensureTraits(selectedNpc);
-  drawBar(10, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
-  drawBar(35, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
-  drawBar(60, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
-  drawBar(85, npc.warmth, npc.maxWarmth, "#ff6fa5", "Warmth"); // warmth, pink
-  drawBar(110, npc.feeling, 10, "#b565d8", "Feeling");         // mood 1-10, purple
-  drawBar(135, npc.intelligence, 1000, "#f2c531", "Intelligence"); // 1-1000, gold
-  drawBar(160, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
-  drawBar(185, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
-  drawBar(210, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
-  drawBar(235, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
-  drawBar(260, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
-  drawBar(285, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
-  drawBar(310, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
-  drawBar(335, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
-  drawBar(360, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
-  drawBar(385, npc.chatty ?? 5, 10, "#81c784", "Chat");
-  drawBar(410, npc.anger ?? 1, 10, "#e53935", "Anger");
-  drawBar(435, npc.evil, 10, "#b71c1c", "Evilness");   // 1 angel, 10 super evil
-  drawBar(460, npc.annoying, 10, "#cddc39", "Annoying"); // 1 cool, 10 really annoying
-  drawBar(485, npc.love, 10, "#e91e63", "Love");         // niceness, not relationship
+  drawBar(84, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
+  drawBar(105, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
+  drawBar(126, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
+  drawBar(147, npc.warmth, npc.maxWarmth, "#ff6fa5", "Warmth"); // warmth, pink
+  drawBar(168, npc.feeling, 10, "#b565d8", "Feeling");         // mood 1-10, purple
+  drawBar(189, npc.intelligence, 1000, "#f2c531", "Intelligence"); // 1-1000, gold
+  drawBar(210, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
+  drawBar(231, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
+  drawBar(252, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
+  drawBar(273, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
+  drawBar(294, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
+  drawBar(315, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
+  drawBar(336, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
+  drawBar(357, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
+  drawBar(378, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
+  drawBar(399, npc.chatty ?? 5, 10, "#81c784", "Chat");
+  drawBar(420, npc.anger ?? 1, 10, "#e53935", "Anger");
+  drawBar(441, npc.evil, 10, "#b71c1c", "Evilness");   // 1 angel, 10 super evil
+  drawBar(462, npc.annoying, 10, "#cddc39", "Annoying"); // 1 cool, 10 really annoying
+  drawBar(483, npc.love, 10, "#e91e63", "Love");         // niceness, not relationship
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
@@ -3690,6 +3774,15 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.plan && gameMinutes < npc.planUntil &&
                  npc.plan === "build" && (houseTask(npc, w, h) || fireTask(npc, w, h))) {
         // Agreed plan: build together.
+      } else if (npc.plan && gameMinutes < npc.planUntil &&
+                 npc.plan === "explore" && npc.state === "idle") {
+        // Agreed plan: explore together — head out past the trees.
+        npc.state = "wandering";
+        npc.wanderTarget = { x: Math.max(0.05, Math.min(9.95,
+            npc.x + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random()))),
+          y: Math.max(0.05, Math.min(0.6, npc.y + (Math.random() - 0.5) * 0.4)) };
+        npc.drinkTimer = 0;
+        learn(npc, 2);
       } else if (npc.plan && gameMinutes < npc.planUntil &&
                  (npc.plan === "food" || npc.plan === "store") &&
                  npc.knowledge.forageMushrooms &&
@@ -4952,6 +5045,11 @@ function learn(npc, amount) {
 function refreshKnowledge(npc) {
   const i = npc.intelligence;
   const k = npc.knowledge;
+  // Discoveries learned from others unlock the same abilities.
+  for (const [disc, flag] of [["farming","farmWheat"],["storing","storeFood"],
+      ["wood","chopTrees"],["woodcraft","craftWood"],["bread","craftBread"],
+      ["hut","buildHut"],["cleaning","cleaning"]])
+    if (npc.discoveries.includes(disc)) k[flag] = true;
   if (i >= 650 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
   if (i >= 150 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
   if (i >= 200 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
@@ -5153,6 +5251,17 @@ function injuryRoll(npc, chance, what) {
 let camX = 0, camY = 0, camZoom = 1, camFree = true, followNpc = null;
 let camTX = 0, camTY = 0, camTZoom = 1;
 function draw() {
+  if (npcs.length && npcs.every(n => n.dead)) {
+    const w = window.innerWidth, h = window.innerHeight;
+    ctx.fillStyle = "#1a2b1a"; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+    ctx.font = "bold 26px system-ui, sans-serif";
+    ctx.fillText("Everyone is gone.", w / 2, h / 2 - 16);
+    ctx.font = "16px system-ui, sans-serif";
+    ctx.fillText(`The world lasted ${Math.floor(gameMinutes / 1440) + 1} days. Reload to begin again.`, w / 2, h / 2 + 18);
+    ctx.textAlign = "left";
+    return;
+  }
   const w = window.innerWidth;
   const h = window.innerHeight;
   const focus = followNpc || selectedNpc || npcs[0];
