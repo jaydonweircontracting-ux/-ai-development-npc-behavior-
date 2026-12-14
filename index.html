@@ -5568,7 +5568,7 @@ function refreshKnowledge(npc) {
       ["hut","buildHut"],["cleaning","cleaning"]])
     if (npc.discoveries.includes(disc)) k[flag] = true;
   if (i >= 650 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
-  if (i >= 150 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
+  if (i >= 450 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
   if (i >= 200 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
   if (i >= 300 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
   if (i >= 300 && npc.discoveries.includes("wheat") && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
