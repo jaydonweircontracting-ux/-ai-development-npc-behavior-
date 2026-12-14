@@ -2760,6 +2760,16 @@ function advanceTime(minutes) {
     // Animal instincts: fight/flight/freeze, hunger drive,
     // mating drive, maternal instinct, territorial, curiosity.
     if (npc.fear >= 9 && npc.state === "wandering") npc.state = "returning";
+    // Clothing (insulation), books/history writing, new
+    // discoveries as systems are added.
+    if (npc.intelligence >= 700 && !npc.clothing) {
+      npc.clothing = true; npc.insulation = 6;
+      discover(npc, "clothing", "Made clothing to stay warm", 20);
+    }
+    if (npc.language >= 60 && npc.intelligence >= 750 && !npc.wroteBook) {
+      npc.wroteBook = true;
+      discover(npc, "books", "Wrote down our history", 30);
+    }
     // Invent own food/crafting: mushroom soup, grass salad,
     // roasted seeds, stone axe, leaf wrap, mud pot, rope.
     if ((npc.creativity ?? 5) >= 8 && npc.intelligence >= 600 &&
