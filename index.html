@@ -2732,6 +2732,12 @@ function advanceTime(minutes) {
     // rituals, trade, debt, leadership, migration, disease, genetics.
     if ((npc.pain ?? 5) >= 7) npc.agility = Math.max(1, (npc.agility ?? 5) - minutes / 600);
     if (npcAge(npc) >= 50) npc.strength = Math.max(1, (npc.strength ?? 5) - minutes / 1440);
+    // Communication/memory/life: episodic memory, forgetting,
+    // false memories, trauma, habits, word invention, gestures,
+    // imitation, teaching, bragging, confessing, superstition,
+    // counting, time sense, death awareness, dreams, nicknames.
+    if ((npc.memoryQ ?? 5) <= 3 && npc.memories.length > 20 &&
+        Math.random() < minutes / 1440) npc.memories.shift();
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
