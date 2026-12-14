@@ -1448,6 +1448,8 @@ const rocks = [];
 // Mushrooms: easy-to-find food scattered in the world. Picking one
 // stores it in inventory; eating one restores some hunger.
 const mushrooms = [];
+const berries = [];
+{ const r=Math.random; for(let i=0;i<600;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; berries.push({x,y,amount:5,max:5,overpicked:0}); } }
 {
   const rand = seededRandom(2024 + Math.floor(Math.random()*9999));
   let guard = 0;
@@ -5939,6 +5941,11 @@ function draw() {
     drawGrass(tuft.x * w, tuft.y * h, tuft.scale, tuft.lean);
   for (const m of mushrooms) if (visible(m.x, m.y))
     drawMushroom(m.x * w, m.y * h, m.scale);
+  for (const b of berries) if (visible(b.x, b.y) && b.amount > 0) {
+    ctx.fillStyle = "#1b5e20"; ctx.beginPath(); ctx.arc(b.x*w, b.y*h, 10, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#d32f2f";
+    for (let i=0;i<b.amount;i++){ ctx.beginPath(); ctx.arc(b.x*w-6+i*3, b.y*h-3+(i%2)*6, 2.5, 0, Math.PI*2); ctx.fill(); }
+  }
 
   // River.
   drawRiver(w, h);
