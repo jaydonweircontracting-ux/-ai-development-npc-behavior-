@@ -2551,6 +2551,11 @@ function advanceTime(minutes) {
       const partner0 = npcs.find(o => o.id === npc.partnerId);
       npc.feeling = Math.min(10, npc.feeling + 1);
       if (partner0) partner0.feeling = Math.min(10, partner0.feeling + 1);
+      // Stop together 1 hour, appropriate dialogue.
+      npc.state = "conversing"; npc.converseUntil = gameMinutes + 60;
+      if (partner0) { partner0.state = "conversing"; partner0.converseUntil = gameMinutes + 60; }
+      think(npc, "❤️ Come here...", true);
+      if (partner0) setTimeout(() => think(partner0, "❤️ I love you", true), 3000);
       if (Math.random() >= 0.25) {
         // No pregnancy this time.
       } else {
