@@ -6014,7 +6014,7 @@ function draw() {
       ctx.lineTo(x, by + 32);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = learning ? "#ffffff" : "#222222";
+      ctx.fillStyle = npc.thought.includes("Attention") ? "#ff0000" : learning ? "#ffffff" : "#222222";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(npc.thought, bx + tw / 2, by + 13);
