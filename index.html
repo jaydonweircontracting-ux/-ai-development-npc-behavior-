@@ -2743,6 +2743,9 @@ function advanceTime(minutes) {
     // memory, gut, selection, cultural evolution, water/soil.
     if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
     if (npc.hunger >= 8 && npc.water >= 8) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
+    // Consciousness: self-awareness grows with language/memory.
+    npc.consciousness = Math.min(10, (npc.language / 10) +
+      (npc.memories.length / 10) + (npc.intelligence / 200));
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
