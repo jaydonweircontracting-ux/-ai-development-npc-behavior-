@@ -4195,7 +4195,7 @@ function updateNpc(npc, dt, w, h) {
     npc.state = "toBathroom";
     npc.bathroomSpot = null;
   }
-  else if (!critical && npc.bathroom >= 5 - npc.cleanliness * 1.5 &&
+  else if (!critical && npc.bathroom >= 3 &&
            npc.state !== "toBathroom" && npc.state !== "relieving" &&
            npc.state !== "sleeping") {
     // Bathroom getting full: go find a spot away from home and
