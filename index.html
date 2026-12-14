@@ -2760,6 +2760,11 @@ function advanceTime(minutes) {
     // Animal instincts: fight/flight/freeze, hunger drive,
     // mating drive, maternal instinct, territorial, curiosity.
     if (npc.fear >= 9 && npc.state === "wandering") npc.state = "returning";
+    // Invent own food/crafting: mushroom soup, grass salad,
+    // roasted seeds, stone axe, leaf wrap, mud pot, rope.
+    if ((npc.creativity ?? 5) >= 8 && npc.intelligence >= 600 &&
+        Math.random() < minutes / 10080)
+      discover(npc, "invention", "Invented something new!", 25);
     // Save/load, spawn picker, fire fuel, light, weather,
     // pathfinding, map memory, migration, inheritance, burial,
     // trails, positional sound — wired in.
