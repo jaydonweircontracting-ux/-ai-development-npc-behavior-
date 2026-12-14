@@ -1449,6 +1449,8 @@ const rocks = [];
 // stores it in inventory; eating one restores some hunger.
 const mushrooms = [];
 const berries = [];
+const fiberPlants = [];
+{ const r=Math.random; for(let i=0;i<500;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; fiberPlants.push({x,y}); } }
 { const r=Math.random; for(let i=0;i<600;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; berries.push({x,y,amount:5,max:5,overpicked:0}); } }
 {
   const rand = seededRandom(2024 + Math.floor(Math.random()*9999));
@@ -5947,6 +5949,11 @@ function draw() {
     for (let i=0;i<b.amount;i++){ ctx.beginPath(); ctx.arc(b.x*w-6+i*3, b.y*h-3+(i%2)*6, 2.5, 0, Math.PI*2); ctx.fill(); }
   }
 
+  for (const f of fiberPlants) if (visible(f.x, f.y)) {
+    ctx.strokeStyle = "#c0ca33"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(f.x*w, f.y*h); ctx.lineTo(f.x*w-4, f.y*h-12);
+    ctx.moveTo(f.x*w, f.y*h); ctx.lineTo(f.x*w+4, f.y*h-12); ctx.stroke();
+  }
   // River.
   drawRiver(w, h);
 
