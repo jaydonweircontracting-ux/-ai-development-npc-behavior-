@@ -3529,6 +3529,10 @@ function drawBars() {
   drawBar(y, npc.agility ?? 5, 10, "#26a69a", "Agility"); y+=19;
   drawBar(y, npc.smell ?? 5, 10, "#aed581", "Smell"); y+=19;
   y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BODY PARTS",100,y); y+=16;
+  for (const part of ["head","torso","armL","armR","legL","legR"])
+    { drawBar(y, npc.bodyParts?.[part] ?? 10, 10, "#ef9a9a", part); y+=19; }
+  y+=6;
   ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SENSES",100,y); y+=16;
   drawBar(y, effectiveSight(npc), 10, "#e8e8e8", "Sight"); y+=19;
   drawBar(y, npc.hearing ?? 5, 10, "#80cbc4", "Hearing"); y+=19;
