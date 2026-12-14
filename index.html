@@ -2669,6 +2669,7 @@ function advanceTime(minutes) {
       const partner = npcs.find(o => o.id === npc.partnerId);
       const baby = makeNpc(Math.max(...npcs.map(o => o.id)) + 1,
                            npc.x + 0.03, npc.y, 1);
+      baby.lastSocialContactAt = gameMinutes;
       // Children inherit a parent's family name; their given name stays their own.
       setNpcSurname(baby, npc.lastName || (partner && partner.lastName));
       let nameRolls=0;
