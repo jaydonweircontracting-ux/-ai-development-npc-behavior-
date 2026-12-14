@@ -3351,6 +3351,7 @@ canvas.addEventListener("touchstart", e => { camFree = true;
   if (e.touches.length === 2) pinchStart = { d: Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY), zoom: camZoom };
 }, { passive: true });
 canvas.addEventListener("touchmove", e => {
+  if (showBars) return;   // UI open: no world swipe
   if (e.touches.length === 1 && touchStart) {
     camFree = true;
     camTX = touchStart.camX - (e.touches[0].clientX - touchStart.x) / camZoom;
