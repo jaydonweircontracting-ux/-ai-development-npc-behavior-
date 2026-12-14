@@ -2713,6 +2713,11 @@ function advanceTime(minutes) {
     if ((npc.envy ?? 5) >= 8) npc.jealousy = Math.min(10, (npc.jealousy ?? 5) + minutes / 300);
     if ((npc.sloth ?? 5) >= 8) npc.energy = Math.max(0, npc.energy - minutes / 300);
     if ((npc.gluttony ?? 5) >= 8 && npc.hunger < 8) npc.hunger = Math.max(0, npc.hunger - minutes / 240);
+    // Small needs/wants/discoveries: shelter, cleanliness,
+    // comfort, status, curiosity, play, hoarding, shade, tracks.
+    if (darkness() > 0.5 && !campfire && !npc.insideHut)
+      npc.stress = Math.min(10, (npc.stress ?? 5) + minutes / 300);
+    if (npc.dirtyHands) npc.feeling = Math.max(1, npc.feeling - minutes / 300);
     // Safety 1-10: baby safe when parents near, fed, not thirsty.
     if (npcAge(npc) < 4) {
       const parents = npcs.filter(p => !p.dead && npcAge(p) >= 13);
