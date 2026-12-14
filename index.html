@@ -3610,6 +3610,10 @@ function drawBars() {
   drawBar(y, npc.creativity ?? 5, 10, "#ab47bc", "Creativity"); y+=19;
   drawBar(y, npc.personality ?? 5, 10, "#2ec4b6", "Personality"); y+=19;
   y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("MIND",100,y); y+=16;
+  drawBar(y, npc.processing ?? 5, 10, "#4dd0e1", "Processing"); y+=19;
+  drawBar(y, npc.imaging ?? 5, 10, "#ba68c8", "Imaging"); y+=19;
+  drawBar(y, npc.consciousness ?? 1, 10, "#ffd54f", "Conscious"); y+=25;
   ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("EMOTIONS",100,y); y+=16;
   drawBar(y, npc.feeling ?? 5, 10, "#b565d8", "Feeling"); y+=19;
   drawBar(y, npc.fear ?? 5, 10, "#5b4a8a", "Fear"); y+=19;
