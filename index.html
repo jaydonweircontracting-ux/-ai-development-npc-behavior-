@@ -3494,51 +3494,64 @@ function drawBar(y, value, max, color, label) {
 
 function drawBars() {
   const npc = ensureTraits(selectedNpc);
-  drawBar(84, npc.health, npc.maxHealth, "#35d435", "HP");  // health, green
-  drawBar(105, npc.hunger, npc.maxHunger, "#f08c1e", "Food");    // hunger, orange
-  drawBar(126, npc.water, npc.maxWater, "#2f7fe0", "Water");    // water, blue
-  drawBar(147, npc.warmth, npc.maxWarmth, "#ff6fa5", "Warmth"); // warmth, pink
-  drawBar(168, npc.feeling, 10, "#b565d8", "Feeling");         // mood 1-10, purple
-  drawBar(189, npc.intelligence, 1000, "#f2c531", "Intelligence"); // 1-1000, gold
-  drawBar(210, npc.personality, 10, "#2ec4b6", "Personality");   // temperament 1-10, teal
-  drawBar(231, effectiveSight(npc), 10, "#e8e8e8", "Sight");     // visibility 0-10, white
-  drawBar(252, npc.energy, npc.maxEnergy, "#9be15d", "Energy"); // lime
-  drawBar(273, npc.bathroom, 10, "#a0522d", "Bathroom");        // brown
-  drawBar(294, npc.bodyHealth, 10, "#d64545", "Health");        // body health, crimson
-  drawBar(315, npc.fear, 10, "#5b4a8a", "Fear");                // fear 1-10, dark purple
-  drawBar(336, npc.vitality, 100, "#ff8c42", "Vitality");       // vitality 1-100, orange
-  drawBar(357, npc.safety ?? 10, 10, "#4dd0e1", "Safety");
-  drawBar(378, npc.empathy ?? 10, 10, "#f48fb1", "Empathy");
-  drawBar(399, npc.chatty ?? 5, 10, "#81c784", "Chat");
-  drawBar(420, npc.anger ?? 1, 10, "#e53935", "Anger");
-  drawBar(441, npc.evil, 10, "#b71c1c", "Evilness");   // 1 angel, 10 super evil
-  drawBar(462, npc.annoying, 10, "#cddc39", "Annoying"); // 1 cool, 10 really annoying
-  drawBar(483, npc.love, 10, "#e91e63", "Love");         // niceness, not relationship
-  drawBar(504, npc.pride ?? 5, 10, "#6a1b9a", "Pride");
-  drawBar(525, npc.greed ?? 5, 10, "#f9a825", "Greed");
-  drawBar(546, npc.wrath ?? 5, 10, "#c62828", "Wrath");
-  drawBar(567, npc.envy ?? 5, 10, "#2e7d32", "Envy");
-  drawBar(588, npc.lust ?? 5, 10, "#ad1457", "Lust");
-  drawBar(609, npc.gluttony ?? 5, 10, "#ef6c00", "Gluttony");
-  drawBar(630, npc.sloth ?? 5, 10, "#546e7a", "Sloth");
-  drawBar(651, npc.smell ?? 1, 10, "#aed581", "Smell");
-  drawBar(525, npc.hearing ?? 5, 10, "#80cbc4", "Hearing");
-  drawBar(525, npc.trust ?? 5, 10, "#4fc3f7", "Trust");
-  drawBar(525, npc.jealousy ?? 5, 10, "#7cb342", "Jealousy");
-  drawBar(546, npc.courage ?? 5, 10, "#ffb300", "Courage");
-  drawBar(567, npc.patience ?? 5, 10, "#a1887f", "Patience");
-  drawBar(588, npc.loneliness ?? 5, 10, "#7986cb", "Lonely");
-  drawBar(609, npc.stress ?? 5, 10, "#ef5350", "Stress");
-  drawBar(630, npc.reputation ?? 5, 10, "#ba68c8", "Reputation");
-  drawBar(651, npc.attraction ?? 5, 10, "#f06292", "Attraction");
-  drawBar(672, npc.pain ?? 5, 10, "#d32f2f", "Pain");
-  drawBar(693, npc.immunity ?? 5, 10, "#66bb6a", "Immunity");
-  drawBar(714, npc.strength ?? 5, 10, "#8d6e63", "Strength");
-  drawBar(735, npc.agility ?? 5, 10, "#26a69a", "Agility");
-  drawBar(756, npc.memoryQ ?? 5, 10, "#5c6bc0", "Memory");
-  drawBar(777, npc.creativity ?? 5, 10, "#ab47bc", "Creativity");
-  drawBar(798, npc.leadership ?? 5, 10, "#ffa726", "Leadership");
-  drawBar(819, npc.loyalty ?? 5, 10, "#42a5f5", "Loyalty");
+  let y = 70;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BODY",100,y); y+=16;
+  drawBar(y, npc.health ?? 5, npc.maxHealth, "#35d435", "HP"); y+=19;
+  drawBar(y, npc.hunger ?? 5, npc.maxHunger, "#f08c1e", "Food"); y+=19;
+  drawBar(y, npc.water ?? 5, npc.maxWater, "#2f7fe0", "Water"); y+=19;
+  drawBar(y, npc.warmth ?? 5, npc.maxWarmth, "#ff6fa5", "Warmth"); y+=19;
+  drawBar(y, npc.energy ?? 5, npc.maxEnergy, "#9be15d", "Energy"); y+=19;
+  drawBar(y, npc.bathroom ?? 5, 10, "#a0522d", "Bathroom"); y+=19;
+  drawBar(y, npc.bodyHealth ?? 5, 10, "#d64545", "Health"); y+=19;
+  drawBar(y, npc.vitality ?? 5, 100, "#ff8c42", "Vitality"); y+=19;
+  drawBar(y, npc.pain ?? 5, 10, "#d32f2f", "Pain"); y+=19;
+  drawBar(y, npc.immunity ?? 5, 10, "#66bb6a", "Immunity"); y+=19;
+  drawBar(y, npc.strength ?? 5, 10, "#8d6e63", "Strength"); y+=19;
+  drawBar(y, npc.agility ?? 5, 10, "#26a69a", "Agility"); y+=19;
+  drawBar(y, npc.smell ?? 5, 10, "#aed581", "Smell"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SENSES",100,y); y+=16;
+  drawBar(y, effectiveSight(npc), 10, "#e8e8e8", "Sight"); y+=19;
+  drawBar(y, npc.hearing ?? 5, 10, "#80cbc4", "Hearing"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("BRAIN",100,y); y+=16;
+  drawBar(y, npc.intelligence ?? 5, 1000, "#f2c531", "Intelligence"); y+=19;
+  drawBar(y, npc.memoryQ ?? 5, 10, "#5c6bc0", "Memory"); y+=19;
+  drawBar(y, npc.creativity ?? 5, 10, "#ab47bc", "Creativity"); y+=19;
+  drawBar(y, npc.personality ?? 5, 10, "#2ec4b6", "Personality"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("EMOTIONS",100,y); y+=16;
+  drawBar(y, npc.feeling ?? 5, 10, "#b565d8", "Feeling"); y+=19;
+  drawBar(y, npc.fear ?? 5, 10, "#5b4a8a", "Fear"); y+=19;
+  drawBar(y, npc.anger ?? 5, 10, "#e53935", "Anger"); y+=19;
+  drawBar(y, npc.stress ?? 5, 10, "#ef5350", "Stress"); y+=19;
+  drawBar(y, npc.loneliness ?? 5, 10, "#7986cb", "Lonely"); y+=19;
+  drawBar(y, npc.safety ?? 5, 10, "#4dd0e1", "Safety"); y+=19;
+  drawBar(y, npc.courage ?? 5, 10, "#ffb300", "Courage"); y+=19;
+  drawBar(y, npc.patience ?? 5, 10, "#a1887f", "Patience"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SOCIAL",100,y); y+=16;
+  drawBar(y, npc.empathy ?? 5, 10, "#f48fb1", "Empathy"); y+=19;
+  drawBar(y, npc.chatty ?? 5, 10, "#81c784", "Chat"); y+=19;
+  drawBar(y, npc.love ?? 5, 10, "#e91e63", "Love"); y+=19;
+  drawBar(y, npc.annoying ?? 5, 10, "#cddc39", "Annoying"); y+=19;
+  drawBar(y, npc.trust ?? 5, 10, "#4fc3f7", "Trust"); y+=19;
+  drawBar(y, npc.jealousy ?? 5, 10, "#7cb342", "Jealousy"); y+=19;
+  drawBar(y, npc.reputation ?? 5, 10, "#ba68c8", "Reputation"); y+=19;
+  drawBar(y, npc.attraction ?? 5, 10, "#f06292", "Attraction"); y+=19;
+  drawBar(y, npc.leadership ?? 5, 10, "#ffa726", "Leadership"); y+=19;
+  drawBar(y, npc.loyalty ?? 5, 10, "#42a5f5", "Loyalty"); y+=19;
+  y+=6;
+  ctx.fillStyle="#ffd400";ctx.font="bold 13px system-ui";ctx.textAlign="left";ctx.fillText("SINS",100,y); y+=16;
+  drawBar(y, npc.evil ?? 5, 10, "#b71c1c", "Evilness"); y+=19;
+  drawBar(y, npc.pride ?? 5, 10, "#6a1b9a", "Pride"); y+=19;
+  drawBar(y, npc.greed ?? 5, 10, "#f9a825", "Greed"); y+=19;
+  drawBar(y, npc.wrath ?? 5, 10, "#c62828", "Wrath"); y+=19;
+  drawBar(y, npc.envy ?? 5, 10, "#2e7d32", "Envy"); y+=19;
+  drawBar(y, npc.lust ?? 5, 10, "#ad1457", "Lust"); y+=19;
+  drawBar(y, npc.gluttony ?? 5, 10, "#ef6c00", "Gluttony"); y+=19;
+  drawBar(y, npc.sloth ?? 5, 10, "#546e7a", "Sloth"); y+=19;
+  y+=6;
   // Inventory under the bars.
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 14px system-ui, sans-serif";
