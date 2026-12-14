@@ -5984,7 +5984,7 @@ function draw() {
     const y = npc.drawY * h;
     if (!npc.insideHut) {
       ctx.beginPath();
-      ctx.arc(x, y, (npcAge(npc) >= 65 ? npc.radius * 1.2 : npc.radius * ageScale(npc)), 0, Math.PI * 2);
+      ctx.arc(x, y, (npcAge(npc) >= 65 ? npc.radius * 1.5 : npc.radius * ageScale(npc)), 0, Math.PI * 2);
       ctx.fillStyle = npc.dead ? "#8a8d91" :
         npc.gender === "Female"
           ? (npcAge(npc) < 2 ? "#ffc2dd" : npcAge(npc) < 5 ? "#ff9ec7" :
@@ -5997,7 +5997,7 @@ function draw() {
       ctx.stroke();
       // Age number inside the dot: baby says 1, adult says 25.
       ctx.fillStyle = "#ffffff";
-      ctx.font = `bold ${Math.max(9, (npcAge(npc) >= 65 ? npc.radius * 1.2 : npc.radius * ageScale(npc)))}px system-ui, sans-serif`;
+      ctx.font = `bold ${Math.max(9, (npcAge(npc) >= 65 ? npc.radius * 1.5 : npc.radius * ageScale(npc)))}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(Math.floor(npcAge(npc))), x, y + 1);
