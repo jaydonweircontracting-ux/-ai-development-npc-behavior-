@@ -3215,7 +3215,7 @@ function advanceTime(minutes) {
         think(a, pair[0], true);
         setTimeout(() => think(b, `Hmm... "${pair[0]}" What mean?`), 900);
         setTimeout(() => { recordSpoken(b, a, pair[1], pair[2]);
-                           think(b, pair[1], true); }, 2600);
+                           think(b, pair[1], true); }, 4000);
         setTimeout(() => {
           const follow = conversationLines(b, a, relAB);
           recordSpoken(b, a, follow[0], follow[2]);
@@ -5759,7 +5759,7 @@ function think(npc, text, conversation = false) {
   if (npc.thoughtRealUntil && now < npc.thoughtRealUntil && !conversation) return;
   // Finish the sentence: conversation bubbles hold long enough
   // to read the whole line, never cut off mid-sentence.
-  npc.thoughtRealUntil = now + (conversation ? 3200 : 2500);
+  npc.thoughtRealUntil = now + (conversation ? 4500 : 3500);
   // Babies don't think in fluent English: everything becomes
   // gibberish (except crying).
   if (npcAge(npc) < 4 && !text.includes("Waaah")) {
