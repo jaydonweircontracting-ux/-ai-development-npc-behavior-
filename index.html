@@ -5798,7 +5798,7 @@ function discover(npc, key, text, gain) {
   // Witnesses nearby learn by watching.
   for (const other of npcs) {
     if (other === npc || other.dead || npcAge(other) < 2) continue;
-    if (Math.hypot(other.x - npc.x, other.y - npc.y) > 0.15) continue;
+    if (Math.hypot(other.x - npc.x, other.y - npc.y) > 1.5) continue;
     if (!other.discoveries.includes(key)) {
       other.discoveries.push(key);
       other.intelligence = Math.min(1000, other.intelligence + Math.round(gain / 2));
