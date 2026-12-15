@@ -3011,37 +3011,50 @@ function advanceTime(minutes) {
       evilWitnesses(npc, victim, 1.2, "attack");
     }
   }
-  // First thing: go up to each other, stop, inspect and
-  // communicate before anything else.
+  // First introductions are optional social behaviour, never a
+  // compulsory opening quest. Only healthy, rested NPCs may start one,
+  // and each NPC gets a long cooldown so introductions cannot monopolize
+  // the first days or interrupt survival, work and exploration.
   for (const npc of npcs) {
-    if (npc.dead || npcAge(npc) < 4 || npc.metEveryone) continue;
+    if (npc.dead || npcAge(npc) < 4 || npc.metEveryone ||
+        gameMinutes < (npc.introCooldownUntil || 0)) continue;
+    const canIntroduce = ["idle", "wandering"].includes(npc.state) &&
+      npc.hunger > 7 && npc.water > 7 && npc.warmth > 6 &&
+      npc.health > 5 && npc.energy > 4 && npc.bodyHealth > 3 &&
+      !npc.flu && !npc.crying;
+    if (!canIntroduce) continue;
     const other = npcs.find(o => o !== npc && !o.dead && npcAge(o) >= 4 &&
       !(npc.inspectedPeople && npc.inspectedPeople[o.id]));
     if (other && Math.hypot(other.x - npc.x, other.y - npc.y) > 0.07) {
       npc.state = "approaching";
       npc.approachTarget = other;
+      npc.introCooldownUntil = gameMinutes + 6 * 60;
     } else if (!other) {
       const baby = npcs.find(o => npcAge(o) < 4 && !o.dead &&
         !(npc.inspectedPeople && npc.inspectedPeople[o.id]));
       if (baby && Math.hypot(baby.x - npc.x, baby.y - npc.y) > 0.06) {
         npc.state = "approaching";
         npc.approachTarget = baby;
+        npc.introCooldownUntil = gameMinutes + 6 * 60;
       } else if (baby) {
         npc.inspectedPeople = npc.inspectedPeople || {};
         npc.inspectedPeople[baby.id] = true;
         think(npc, "👶🤔🧐 What is that small thing?");
-        // Baby inspects them back: scared or excited, random.
-        if (Math.random() < 0.75) {   // strangers, already scared alone
-          baby.crying = true; baby.fear = Math.min(10, baby.fear + 2);
-          setTimeout(() => think(baby, "😭 Waaah! Scared!"), 1200);
+        if (Math.random() < 0.75) {
+          baby.crying = true;
+          baby.fear = Math.min(10, baby.fear + 2);
+          think(baby, "😭 Waaah! Scared!");
         } else {
           baby.feeling = Math.min(10, baby.feeling + 2);
-          setTimeout(() => think(baby, "😄 Goo goo! Happy!"), 1200);
+          think(baby, "😄 Goo goo! Happy!");
         }
         remember(npc, `Inspected the baby ${baby.name}`);
+        npc.introCooldownUntil = gameMinutes + 6 * 60;
       } else {
         npc.metEveryone = true;
       }
+    } else {
+      npc.metEveryone = true;
     }
   }
   // Communication: NPCs near each other talk now and then.
