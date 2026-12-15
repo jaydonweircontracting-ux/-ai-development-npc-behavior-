@@ -4026,7 +4026,17 @@ function fireTask(npc, w, h) {
 function mineStoneTask(npc, w, h) {
   if (npcAge(npc) < 13) return false;   // children can't do heavy work
   if (npc.fear >= 9 && npc.warmth > 3) return false;   // too scared to mine yet
-  if (npc.intelligence < 250 || !npc.inspected || !npc.inspected.rock) return false;   // inspect a rock first
+  if (npc.intelligence < 250) return false;
+  if (!npc.inspected || !npc.inspected.rock) {
+    // Cold emergencies may interrupt normal exploration, but the NPC
+    // still has to inspect the rock before attempting to mine it.
+    const rock = rocks.find(r => sameSideOfRiver(npc, r.x, r.y, w, h));
+    if (!rock) return false;
+    npc.state = "toInspect";
+    npc.inspectKind = "rock";
+    npc.inspectTarget = { x: rock.x, y: rock.y };
+    return true;
+  }
   if (npc.energy < 1 && npc.warmth > 3) return false;   // too tired for heavy work
   if (!rocks.some(r => sameSideOfRiver(npc, r.x, r.y, w, h))) return false;
   npc.state = "toRock";
@@ -4308,14 +4318,9 @@ function updateNpc(npc, dt, w, h) {
 
   // Huge priority: a critical need stops the current task.
   let critical = urgentNeed(npc);
-  // A fixated super-evil stalker ignores lesser needs and danger
-  // until they're truly desperate (1 or below still breaks through).
+  // Personality may change social choices, but never suppress a
+  // critical food, water or warmth response.
   ensureTraits(npc);
-  if (critical && npc.evil >= 9 && npc.evilFixation &&
-      gameMinutes < npc.evilFixation.until &&
-      npc.hunger > 1 && npc.water > 1 && npc.warmth > 1) {
-    critical = null;
-  }
   // Evil impulses / stalking / fleeing an evil person. Only when
   // no critical need is driving them, and never in their sleep.
   if (!critical && npc.state !== "sleeping" && npc.state !== "toBed" &&
@@ -4328,7 +4333,9 @@ function updateNpc(npc, dt, w, h) {
   const doingWarmth = npc.state === "toFire" || npc.state === "warming" ||
                       npc.state === "discoveringFire" || npc.state === "toBuildFire" ||
                       npc.state === "buildingFire" || npc.state === "toRock" ||
-                      npc.state === "mining";
+                      npc.state === "mining" ||
+                      ((npc.state === "toInspect" || npc.state === "inspecting") &&
+                       npc.inspectKind === "rock");
   if (critical === "water" && !doingWater) startNeed(npc, "water", w, h);
   else if (critical === "food" && !doingFood) startNeed(npc, "food", w, h);
   else if (critical === "warmth" && !doingWarmth) startNeed(npc, "warmth", w, h);
