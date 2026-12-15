@@ -6280,6 +6280,13 @@ function drawMemoriesPanel(w, h) {
   const npc = selectedNpc;
   const pw = Math.min(w - 24, 360), ph = Math.min(h - 90, 720);
   const x = (w - pw) / 2, y = 70;
+  ctx.fillStyle = "rgba(10, 14, 10, 0.92)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, pw, ph, 12);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
   // Persistent close control in the discovery panel header.
   const closeX = x + pw - 38, closeY = y + 8;
   ctx.fillStyle = "rgba(190, 45, 45, 0.96)";
@@ -6291,13 +6298,6 @@ function drawMemoriesPanel(w, h) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("×", closeX + 14, closeY + 14);
-  ctx.fillStyle = "rgba(10, 14, 10, 0.92)";
-  ctx.beginPath();
-  ctx.roundRect(x, y, pw, ph, 12);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.35)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   let ly = y + 14 - (window.__discScroll || 0);
