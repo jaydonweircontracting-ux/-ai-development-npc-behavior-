@@ -5682,7 +5682,7 @@ function discover(npc, key, text, gain) {
   if (npc.discoveries.includes(key)) return false;
   npc.discoveries.push(key);
   npc.intelligence = Math.min(1000, npc.intelligence + gain);
-  npc.language = Math.min(100, (npc.language || 0) + 0.05);   // new things need new words, slowly
+  npc.language = Math.min(100, (npc.language || 0) + 0.3);   // new things need new words, slowly
   remember(npc, text);
   npc.justLearned = 4;
   think(npc, "💡 " + text);
@@ -5867,7 +5867,7 @@ function think(npc, text, conversation = false) {
     // Language only grows talking with other adults/children who
     // can talk back — never from baby talk or talking to yourself.
     if (npc.talkingWithAdult) {
-      npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 0.01);
+      npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 0.1);
     }
   }
   npc.thought = text;
