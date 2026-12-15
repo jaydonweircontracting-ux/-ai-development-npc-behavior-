@@ -1462,7 +1462,7 @@ const mushrooms = [];
 const berries = [];
 const fiberPlants = [];
 { const r=Math.random; for(let i=0;i<500;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; fiberPlants.push({x,y}); } }
-{ const r=Math.random; for(let i=0;i<600;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; berries.push({x,y,amount:6,max:6,overpicked:0}); } }
+{ const r=Math.random; for(let i=0;i<600;i++){ const x=0.05+r()*9.9,y=0.05+r()*9.9; if(Math.abs(y-river.y)<0.05) continue; berries.push({x,y,amount:16,max:16,overpicked:0,regrowAt:0}); } }
 {
   const rand = seededRandom(2024 + Math.floor(Math.random()*9999));
   let guard = 0;
@@ -2482,9 +2482,10 @@ function advanceTime(minutes) {
         npc.warmth + (effTemp - 12) / 10 * minutes / 60);
     }
     // Berries: know how to eat them automatically when hungry nearby.
+    for (const b of berries) if (b.amount<=0 && b.regrowAt && gameMinutes>=b.regrowAt) { b.amount=16; b.regrowAt=0; }
     if (npc.hunger <= 7 && npcAge(npc) >= 2 && !npc.dead) {
       const b = berries.find(b => b.amount > 0 && Math.hypot(b.x-npc.x,b.y-npc.y) < 0.08);
-      if (b) { b.amount -= 2; npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3); if (!npc.discoveries.includes("berries")) discover(npc, "berries", "Berries are food", 10); }
+      if (b) { b.amount -= 4; if (b.amount<=0) b.regrowAt = gameMinutes + 60; npc.hunger = Math.min(npc.maxHunger, npc.hunger + 5); npc.inventory.berries = (npc.inventory.berries||0) + 4; if (!npc.discoveries.includes("berries")) discover(npc, "berries", "Berries are food", 10); }
     }
     // Freezing at 0 warmth: HP goes down like hunger, and 24
     // hours freezing is death.
