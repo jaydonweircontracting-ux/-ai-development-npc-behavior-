@@ -2443,7 +2443,7 @@ function advanceTime(minutes) {
     // while well fed.
     const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 600 : 300) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
-    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
+    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 240);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
     npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 300 : 240));
@@ -2459,7 +2459,7 @@ function advanceTime(minutes) {
     }
     // Full food and water: health slowly heals back to full,
     // 1 HP per game hour, twice as fast while resting.
-    if (npc.hunger >= 8 && npc.water >= 8 && npc.health < npc.maxHealth) {
+    if (npc.hunger >= 6 && npc.water >= 6 && npc.health < npc.maxHealth) {
       const rate = npc.state === "resting" ? minutes / 30 : minutes / 60;
       npc.health = Math.min(npc.maxHealth, npc.health + rate);
     }
@@ -2790,7 +2790,7 @@ function advanceTime(minutes) {
     // cortisol, sleep cycles, metabolism, circadian, immune
     // memory, gut, selection, cultural evolution, water/soil.
     if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
-    if (npc.hunger >= 8 && npc.water >= 8) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
+    if (npc.hunger >= 6 && npc.water >= 6) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
     // Teaching: near a better speaker, language grows faster.
     const teacher = npcs.find(o => o !== npc && !o.dead &&
       o.language > npc.language + 10 &&
@@ -4323,7 +4323,7 @@ function updateNpc(npc, dt, w, h) {
     } else if (npc.health <= 3) {
       // Fed and watered but still hurt: go home and rest to heal.
       npc.state = "toRest";
-    } else if ((npc.bodyHealth < 4 || npc.flu) && npc.hunger >= 8 && npc.water >= 8 &&
+    } else if ((npc.bodyHealth < 4 || npc.flu) && npc.hunger >= 6 && npc.water >= 6 &&
                !isBedtime()) {
       // Stay healthy: body health low or flu means rest and
       // recover instead of working.
@@ -4592,7 +4592,7 @@ function updateNpc(npc, dt, w, h) {
           else if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
           baby.hunger = Math.min(10, baby.hunger + 8);
-          baby.bathroom = Math.min(10, baby.bathroom + 1.5);
+          baby.bathroom = Math.min(10, baby.bathroom + 0.5);
           sayTo(npc, baby, ["There you go, eat up little one", "Eat up, little one", "Food for you, baby"], "care");
           { const bl = pickFreshLine(baby, npc, ["Goo goo!", "Gaga!", "Ba ba!", "Da da!", "Ma ma!"]); recordSpoken(baby, npc, bl, "babytalk"); think(baby, bl, true); }
         }
@@ -4759,7 +4759,7 @@ function updateNpc(npc, dt, w, h) {
     }
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
-      npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // drinking fills it
+      npc.bathroom = Math.min(10, npc.bathroom + 0.5);   // drinking fills it
       npc.energy -= 0.5;   // getting water costs energy, drinking gives some back
       discover(npc, "water", "Found drinking water in the river", 10); learn(npc, 2); injuryRoll(npc, 0.03, "getting water");
       // Efficient: already out for water, so top up food too if
@@ -4791,7 +4791,7 @@ function updateNpc(npc, dt, w, h) {
       npc.targetTuft = null;
       npc.hunger = Math.min(npc.maxHunger, npc.hunger + FOOD_PER_TUFT * replenishment(npc));
       npc.energy = Math.min(npc.energyCap, npc.energy + 0.5);
-      npc.bathroom = Math.min(10, npc.bathroom + 1.5);
+      npc.bathroom = Math.min(10, npc.bathroom + 0.5);
       npc.inventory.grassSeed += 1;
       discover(npc, "seeds", "Grass drops seeds when eaten", 15); learn(npc, 3);
       if (npc.hunger <= NEED_THRESHOLD) {
@@ -4930,7 +4930,7 @@ function updateNpc(npc, dt, w, h) {
         }
       }
       npc.eatItem = null;
-      npc.bathroom = Math.min(10, npc.bathroom + 1.5);   // eating fills it
+      npc.bathroom = Math.min(10, npc.bathroom + 0.5);   // eating fills it
       // Efficient: top up water on the same trip if it's getting
       // low; if thirst is decent, get back to work.
       npc.state = npc.water <= 7 ? "toWater" : "returning";
