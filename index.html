@@ -1301,9 +1301,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     memories: [],        // { day, text } internal memories
     discoveries: [],     // keys of things discovered
     learnedMushrooms: false,
-    name: ["Ash", "Bryn", "Cato", "Dove", "Elin", "Fenn", "Gaia", "Hollis",
-           "Ivy", "Jasper", "Kira", "Lark", "Moss", "Nia", "Orin", "Perrin",
-           "Quill", "Rowan", "Sable", "Tamsin"][Math.floor(Math.random() * 20)],
+    name: ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin","Alder","Briar","Cedar","Dune","Ember","Flint","Grove","Heath","Juniper","Kestrel","Linden","Marsh","North","Opal","Pine","Raven","Sorrel","Thorn","Vale","Wren"][Math.floor(Math.random() * 40)],
     lastName: ["Stone","River","Wolf","Oak","Fern","Clay","Hawk","Bear","Elm","Fox"][Math.floor(Math.random()*10)],
     relationships: {},   // id -> { name, value 1-10, family, metDay }
     talkMemory: {},      // otherId -> recent spoken lines with that person
@@ -1358,7 +1356,7 @@ npcs[10].color = "#e1f5fe"; npcs[11].color = "#fff5f8"; npcs[10].radius = 12; np
 // when dialogue is added.
 for (let i = 1; i < npcs.length; i++) {
   while (npcs.slice(0, i).some(o => o.name === npcs[i].name)) {
-    npcs[i].name = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin"][Math.floor(Math.random() * 20)];
+    npcs[i].name = ["Ash","Bryn","Cato","Dove","Elin","Fenn","Gaia","Hollis","Ivy","Jasper","Kira","Lark","Moss","Nia","Orin","Perrin","Quill","Rowan","Sable","Tamsin","Alder","Briar","Cedar","Dune","Ember","Flint","Grove","Heath","Juniper","Kestrel","Linden","Marsh","North","Opal","Pine","Raven","Sorrel","Thorn","Vale","Wren"][Math.floor(Math.random() * 40)];
   }
 }
 // They don't know this is their baby. Only babies born from a
