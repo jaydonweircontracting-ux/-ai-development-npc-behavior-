@@ -3102,11 +3102,19 @@ function advanceTime(minutes) {
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
       // Social time is optional. Never let a nearby person pull an NPC
       // away from survival, recovery, exploration or an active task.
-      const socialStates = ["idle", "wandering", "takingBreak"];
+      // People can talk while working if they naturally meet.
+      // Conversation happens in place: it must never replace a job,
+      // redirect travel, or pull someone away from an urgent need.
+      const socialStates = ["idle", "wandering", "takingBreak",
+        "toInspect", "inspecting", "toSeed", "toPlant", "planting",
+        "toHarvest", "harvesting", "toMushroom", "foraging",
+        "toTree", "chopping", "toRock", "mining", "toBuild",
+        "building", "toBuildFire", "buildingFire", "crafting",
+        "resting", "warming", "toCleanPoop", "cleaningPoop"];
       const safeToSocialize = npc => socialStates.includes(npc.state) &&
-        npc.hunger > 6 && npc.water > 6 && npc.warmth > 5 &&
-        npc.health > 5 && npc.energy > 2 && npc.bodyHealth > 3 &&
-        !npc.flu && !npc.crying;
+        npc.hunger > 4 && npc.water > 4 && npc.warmth > 4 &&
+        npc.health > 4 && npc.energy > 1 && npc.bodyHealth > 2 &&
+        !npc.flu && !npc.crying && !npc.dead;
       if (!safeToSocialize(a) || !safeToSocialize(b)) continue;
       // Cave people inspect each other first: cautious circling
       // and sniffing before any talk or wandering off together.
@@ -3204,9 +3212,11 @@ function advanceTime(minutes) {
           other.feeling = Math.max(1, other.feeling - 0.5);
           other.upsetTimer = 3;
           // They interrupt, repeat themselves and follow people.
+          // Annoying NPCs can interrupt with words, but do not
+          // abandon their current work or drag others off task.
           if (Math.random() < 0.5) {
-            me.state = "approaching";
-            me.approachTarget = other;
+            sayTo(me, other, ["Hey, listen to me", "I've got something to say",
+              "Are you even listening?"], "annoying");
           }
           // Being brushed off stings and makes it worse.
           me.annoying = clampBar(me.annoying + 0.12);
@@ -3394,11 +3404,13 @@ function advanceTime(minutes) {
               ? `Same plan as before: ${planText.replace("Plan: ", "")}` : planText;
             sayLater(a, b, planLine, "plan", 4600);
             sayLater(b, a, ["Agreed. Let's do it", "Okay, together then", "Deal. Let's go"], "plan", 6000);
-            a.plan = planKind; b.plan = planKind;
-            a.planUntil = gameMinutes + 12 * 60;
-            b.planUntil = gameMinutes + 12 * 60;
-            remember(a, `Made a plan with ${b.name}: ${planText}`);
-            remember(b, `Made a plan with ${a.name}: ${planText}`);
+            // Keep this as a shared conversation/memory, not a
+            // command that forces both NPCs into identical behaviour.
+            // Each person keeps their own occupation, needs and goals.
+            a.lastSharedPlan = { kind: planKind, with: b.id, at: gameMinutes };
+            b.lastSharedPlan = { kind: planKind, with: a.id, at: gameMinutes };
+            remember(a, `Discussed with ${b.name}: ${planText}. I'll decide how I can help`);
+            remember(b, `Discussed with ${a.name}: ${planText}. I'll decide how I can help`);
           }
         }, 3000);
       }
@@ -3510,10 +3522,13 @@ function advanceTime(minutes) {
       // a longer break before talking to anyone again.
       // Long gaps between conversations keep socializing from becoming
       // the default activity. Chatty traits still shorten the interval.
-      a.talkCooldown = (a.language < 20 ? 360 : 900) * (11 - (a.chatty ?? 5)) / 5 *
-        (a.annoying >= 8 ? 0.7 : 1) * (b.annoying >= 8 ? 1.4 : 1);
-      b.talkCooldown = (b.language < 20 ? 360 : 900) * (11 - (b.chatty ?? 5)) / 5 *
-        (b.annoying >= 8 ? 0.7 : 1) * (a.annoying >= 8 ? 1.4 : 1);
+      // Conversation cadence: roughly every 2-4 game hours,
+      // adjusted by chatty/annoying traits, so communication remains
+      // visible without turning the whole day into constant chatter.
+      a.talkCooldown = (a.language < 20 ? 150 : 240) * (11 - (a.chatty ?? 5)) / 5 *
+        (a.annoying >= 8 ? 0.7 : 1) * (b.annoying >= 8 ? 1.25 : 1);
+      b.talkCooldown = (b.language < 20 ? 150 : 240) * (11 - (b.chatty ?? 5)) / 5 *
+        (b.annoying >= 8 ? 0.7 : 1) * (a.annoying >= 8 ? 1.25 : 1);
     }
   }
 }
@@ -4572,25 +4587,6 @@ function updateNpc(npc, dt, w, h) {
                  fireTask(npc, w, h)) {
         // Too dark to see: making fire to see better jumps the
         // queue, ahead of house and stockpiling.
-      } else if (npc.plan && gameMinutes < npc.planUntil &&
-                 npc.plan === "build" && (houseTask(npc, w, h) || fireTask(npc, w, h))) {
-        // Agreed plan: build together.
-      } else if (npc.plan && gameMinutes < npc.planUntil &&
-                 npc.plan === "explore" && npc.state === "idle") {
-        // Agreed plan: explore together — head out past the trees.
-        npc.state = "wandering";
-        npc.wanderTarget = { x: Math.max(0.05, Math.min(9.95,
-            npc.x + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random()))),
-          y: Math.max(0.05, Math.min(0.6, npc.y + (Math.random() - 0.5) * 0.4)) };
-        npc.drinkTimer = 0;
-        learn(npc, 2);
-      } else if (npc.plan && gameMinutes < npc.planUntil &&
-                 (npc.plan === "food" || npc.plan === "store") &&
-                 npc.knowledge.forageMushrooms &&
-                 mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
-        // Agreed plan: gather/store food together.
-        npc.state = "toMushroom";
-        npc.targetMushroom = null;
       } else if (npc.focus === "builder" && houseTask(npc, w, h)) {
         // Builder personality: house before fire.
       } else if (!campfire && fireTask(npc, w, h)) {
