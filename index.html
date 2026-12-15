@@ -3915,11 +3915,13 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
 // He knows he can't cross the river, so he doesn't even try:
 // resource targets are only picked on his own side of the water.
 function sameSideOfRiver(npc, tx, ty, w, h) {
-  // Explore the full reachable side of the map. The river is the
-  // actual pathfinding boundary; home distance is not a hard limit.
+  // Ordinary work targets must be reachable on foot. River crossing
+  // is a separate travel behaviour; selecting an opposite-bank tree,
+  // crop or inspection target while moveToward still blocks water
+  // traps the NPC at the shoreline and starves every other task.
   const npcNorth = npc.y * h < riverYAt(npc.x * w, h);
   const targetNorth = ty * h < riverYAt(tx * w, h);
-  return true; // swim smoothly across
+  return npcNorth === targetNorth;
 }
 
 function nearestTuft(npc, w, h) {
