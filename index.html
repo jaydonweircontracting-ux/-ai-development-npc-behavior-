@@ -2459,7 +2459,7 @@ function advanceTime(minutes) {
     }
     // Full food and water: health slowly heals back to full,
     // 1 HP per game hour, twice as fast while resting.
-    if (npc.hunger >= 6 && npc.water >= 6 && npc.health < npc.maxHealth) {
+    if (npc.hunger >= 5 && npc.water >= 5 && npc.health < npc.maxHealth) {
       const rate = npc.state === "resting" ? minutes / 30 : minutes / 60;
       npc.health = Math.min(npc.maxHealth, npc.health + rate);
     }
@@ -2790,7 +2790,7 @@ function advanceTime(minutes) {
     // cortisol, sleep cycles, metabolism, circadian, immune
     // memory, gut, selection, cultural evolution, water/soil.
     if ((npc.stress ?? 5) >= 8) npc.immunity = Math.max(1, (npc.immunity ?? 5) - minutes / 600);
-    if (npc.hunger >= 6 && npc.water >= 6) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
+    if (npc.hunger >= 5 && npc.water >= 5) npc.vitality = Math.min(100, npc.vitality + minutes / 120);
     // Teaching: near a better speaker, language grows faster.
     const teacher = npcs.find(o => o !== npc && !o.dead &&
       o.language > npc.language + 10 &&
@@ -4323,7 +4323,7 @@ function updateNpc(npc, dt, w, h) {
     } else if (npc.health <= 3) {
       // Fed and watered but still hurt: go home and rest to heal.
       npc.state = "toRest";
-    } else if ((npc.bodyHealth < 4 || npc.flu) && npc.hunger >= 6 && npc.water >= 6 &&
+    } else if ((npc.bodyHealth < 4 || npc.flu) && npc.hunger >= 5 && npc.water >= 5 &&
                !isBedtime()) {
       // Stay healthy: body health low or flu means rest and
       // recover instead of working.
