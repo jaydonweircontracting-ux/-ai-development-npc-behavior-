@@ -3533,6 +3533,13 @@ canvas.addEventListener("touchmove", e => {
   }
 }, { passive: true });
 canvas.addEventListener("pointerdown", (e) => {
+  // NPC creation control has priority over world/NPC hitboxes.
+  const makeButton = makeNpcButtonRect();
+  if (e.clientX >= makeButton.x && e.clientX <= makeButton.x + makeButton.w &&
+      e.clientY >= makeButton.y && e.clientY <= makeButton.y + makeButton.h) {
+    if (ffQueue <= 0) createPinkNpc();
+    return;
+  }
   // Discovery panel close button gets first priority over NPC/world taps.
   if (showMemories && selectedNpc) {
     const pw = Math.min(window.innerWidth - 24, 360);
@@ -6233,6 +6240,7 @@ function draw() {
   drawTemp(w);
   if (showBars) drawMemoriesButton(w, h);
   if (showMemories) drawMemoriesPanel(w, h);
+  drawMakeNpcButton();
 }
 
 function closeBarsRect() {
@@ -6259,6 +6267,58 @@ function drawCloseBarsButton() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("✕ Close", b.x + b.w / 2, b.y + b.h / 2 + 1);
+}
+
+function makeNpcButtonRect() {
+  return { x: 12, y: 10, w: 126, h: 36 };
+}
+function drawMakeNpcButton() {
+  const b = makeNpcButtonRect();
+  ctx.fillStyle = "rgba(20, 75, 135, 0.92)";
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.65)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 14px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("+ Make NPC", b.x + b.w / 2, b.y + b.h / 2);
+}
+
+function createPinkNpc() {
+  const id = npcs.reduce((max, npc) => Math.max(max, npc.id), 0) + 1;
+  const pink = npcs.find(npc => npc.gender === "Female" && !npc.dead) || npcs[1];
+  const originX = pink ? pink.x : 0.54;
+  const originY = pink ? pink.y : 0.59;
+  // Spawn close to the existing pink NPC without stacking the dots.
+  const offsets = [[0.075, 0.035], [0.075, -0.035], [-0.075, 0.035],
+                   [0.11, 0], [-0.11, 0], [0, 0.11], [0, -0.11]];
+  let position = null;
+  for (const [dx, dy] of offsets) {
+    const x = Math.max(0.04, Math.min(9.96, originX + dx));
+    const y = Math.max(0.04, Math.min(9.96, originY + dy));
+    if (!npcs.some(n => Math.hypot(n.x - x, n.y - y) < 0.055)) {
+      position = { x, y };
+      break;
+    }
+  }
+  if (!position) position = { x: Math.min(9.96, originX + 0.14), y: originY };
+  const npc = makeNpc(id, position.x, position.y, 23, "Female");
+  npc.language = 100;
+  ensureTraits(npc);
+  npc.feeling = Math.max(1, Math.min(10, 3 + npc.personality * 0.5));
+  npc.dialogueStyle = npc.personality <= 3 ? "grumpy"
+                    : npc.personality <= 6 ? "plain" : "cheerful";
+  npcs.push(npc);
+  selectedNpc = npc;
+  showBars = false;
+  showMemories = false;
+  followNpc = null;
+  camFree = false;
+  return npc;
 }
 
 function drawMemoriesButton(w, h) {
