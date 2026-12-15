@@ -2481,6 +2481,11 @@ function advanceTime(minutes) {
       npc.warmth = Math.min(npc.maxWarmth,
         npc.warmth + (effTemp - 12) / 10 * minutes / 60);
     }
+    // Berries: know how to eat them automatically when hungry nearby.
+    if (npc.hunger <= 7 && npcAge(npc) >= 2 && !npc.dead) {
+      const b = berries.find(b => b.amount > 0 && Math.hypot(b.x-npc.x,b.y-npc.y) < 0.08);
+      if (b) { b.amount -= 2; npc.hunger = Math.min(npc.maxHunger, npc.hunger + 3); if (!npc.discoveries.includes("berries")) discover(npc, "berries", "Berries are food", 10); }
+    }
     // Freezing at 0 warmth: HP goes down like hunger, and 24
     // hours freezing is death.
     if (npc.warmth <= 0) {
