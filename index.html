@@ -1536,8 +1536,10 @@ const tempKeyframes = [
 ];
 
 function forestDensity(npc) {
+  if (npc._fdAt && gameMinutes - npc._fdAt < 30) return npc._fd;
   let n = 0;
-  for (const t of trees) if (Math.hypot(t.x - npc.x, t.y - npc.y) < 0.25) n++;
+  for (const t of trees) { const dx=t.x-npc.x, dy=t.y-npc.y; if (dx*dx+dy*dy < 0.0625) n++; }
+  npc._fd = n; npc._fdAt = gameMinutes;
   return n;
 }
 function areaTemp() {
