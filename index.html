@@ -1665,13 +1665,14 @@ function drawClock(w) {
 
 // Fast-forward buttons under the clock: +1h, +4h, +10h.
 const ffButtons = [
-  { label: "+1h", hours: 1 },
-  { label: "+4h", hours: 4 },
-  { label: "+10h", hours: 10 },
+  { label: "+1h", minutes: 60 },
+  { label: "+4h", minutes: 240 },
+  { label: "+10h", minutes: 600 },
+  { label: "+1 year", minutes: 365 * 24 * 60 },
 ];
 
 function ffButtonRects(w) {
-  const bw = 52, bh = 32, gap = 6;
+  const bw = 64, bh = 32, gap = 6;
   const totalW = ffButtons.length * bw + (ffButtons.length - 1) * gap;
   const startX = w - 12 - totalW;
   return ffButtons.map((b, i) => ({
@@ -2410,7 +2411,7 @@ function runInstantTimeSkip(totalMinutes) {
   // decisions, conversations, aging and world regrowth in sync while
   // avoiding a visible real-time fast-forward animation.
   let remaining = Math.max(0, totalMinutes);
-  const stepSize = 0.5; // half a game-minute per decision/update
+  const stepSize = totalMinutes > 24 * 60 ? 5 : 0.5; // 5-minute decision slices for long skips; finer for short skips
   let safety = 0;
   while (remaining > 0 && safety++ < totalMinutes * 2 + 10) {
     const step = Math.min(stepSize, remaining);
@@ -3586,7 +3587,7 @@ canvas.addEventListener("pointerdown", (e) => {
         e.clientY >= b.y && e.clientY <= b.y + b.h) {
       // Finish immediately, but simulate every substep so NPC decisions
       // and needs remain consistent with ordinary play.
-      runInstantTimeSkip(b.hours * 60);
+      runInstantTimeSkip(b.minutes);
       break;
     }
   }
