@@ -3842,9 +3842,39 @@ function drawLighting(w, h) {
   const g = Math.round(a[2] + (b[2] - a[2]) * t);
   const bl = Math.round(a[3] + (b[3] - a[3]) * t);
   const alpha = a[4] + (b[4] - a[4]) * t;
-  if (alpha <= 0.001) return;
-  ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
-  ctx.fillRect(0, 0, w, h);
+  if (alpha > 0.001) {
+    ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // A campfire must illuminate the scene, not get swallowed by the
+  // full-screen night tint. Carve a soft pool out of the darkness,
+  // then add a subtle amber falloff around the fire in screen space.
+  if (campfire && darkness() > 0.01) {
+    const fx = (campfire.x * w - camX) * camZoom;
+    const fy = (campfire.y * h - camY) * camZoom;
+    const radius = 175 * camZoom;
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    const cutout = ctx.createRadialGradient(fx, fy, 8 * camZoom, fx, fy, radius);
+    cutout.addColorStop(0, "rgba(0,0,0,0.96)");
+    cutout.addColorStop(0.45, "rgba(0,0,0,0.72)");
+    cutout.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = cutout;
+    ctx.beginPath();
+    ctx.arc(fx, fy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    const warm = ctx.createRadialGradient(fx, fy, 5 * camZoom, fx, fy, radius * 0.82);
+    warm.addColorStop(0, "rgba(255, 170, 75, 0.22)");
+    warm.addColorStop(0.55, "rgba(255, 125, 45, 0.09)");
+    warm.addColorStop(1, "rgba(255, 100, 25, 0)");
+    ctx.fillStyle = warm;
+    ctx.beginPath();
+    ctx.arc(fx, fy, radius * 0.82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 // NPC behaviour. Needs trigger at about 5: water sends him to the
