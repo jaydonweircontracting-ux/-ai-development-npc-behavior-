@@ -2410,6 +2410,7 @@ function runInstantTimeSkip(totalMinutes) {
   // small simulation steps as live play. This keeps needs, movement,
   // decisions, conversations, aging and world regrowth in sync while
   // avoiding a visible real-time fast-forward animation.
+  ffQueue = Math.max(0, totalMinutes); return;
   let remaining = Math.max(0, totalMinutes);
   const stepSize = totalMinutes > 24 * 60 ? 5 : 0.5; // 5-minute decision slices for long skips; finer for short skips
   let safety = 0;
@@ -6354,6 +6355,7 @@ function tick(now) {
   lastTick = now;
   // Ordinary live simulation remains one game minute per real second.
   let simMinutes = dt;
+  if (ffQueue > 0) { simMinutes = Math.min(ffQueue, 240); ffQueue -= simMinutes; if (ffQueue<=0) window.__ffEnd = performance.now()+3000; }
   while (simMinutes > 0) {
     const step = Math.min(0.5, simMinutes);
     advanceTime(step);
