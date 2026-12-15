@@ -2404,6 +2404,27 @@ function conversationLines(a, b, relAB) {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+function runInstantTimeSkip(totalMinutes) {
+  // Complete the selected interval in this input event, using the same
+  // small simulation steps as live play. This keeps needs, movement,
+  // decisions, conversations, aging and world regrowth in sync while
+  // avoiding a visible real-time fast-forward animation.
+  let remaining = Math.max(0, totalMinutes);
+  const stepSize = 0.5; // half a game-minute per decision/update
+  let safety = 0;
+  while (remaining > 0 && safety++ < totalMinutes * 2 + 10) {
+    const step = Math.min(stepSize, remaining);
+    advanceTime(step);
+    for (const npc of npcs) {
+      if (!npc.dead) updateNpc(npc, step, window.innerWidth, window.innerHeight);
+    }
+    remaining -= step;
+  }
+  ffQueue = 0;
+  lastTick = performance.now();
+  draw();
+}
+
 function advanceTime(minutes) {
   gameMinutes += minutes;
 
@@ -3563,9 +3584,9 @@ canvas.addEventListener("pointerdown", (e) => {
   for (const b of ffButtonRects(window.innerWidth)) {
     if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
         e.clientY >= b.y && e.clientY <= b.y + b.h) {
-      // Fast-forward actually speeds the world up: the NPC keeps
-      // acting, just faster, for the skipped hours.
-      ffQueue = b.hours * 60;
+      // Finish immediately, but simulate every substep so NPC decisions
+      // and needs remain consistent with ordinary play.
+      runInstantTimeSkip(b.hours * 60);
       break;
     }
   }
@@ -6330,21 +6351,13 @@ function drawMemoriesPanel(w, h) {
 function tick(now) {
   const dt = Math.min(0.1, (now - lastTick) / 1000);
   lastTick = now;
-  // Normal speed is 1 game minute per real second. Fast-forward
-  // runs the same simulation at 120 game minutes per real second,
-  // so the NPC actually does the skipped hours of work: walking,
-  // drinking, eating, planting, all sped up. Substepped so his
-  // actions stay accurate at speed.
+  // Ordinary live simulation remains one game minute per real second.
   let simMinutes = dt;
-  if (ffQueue > 0) {
-    simMinutes = Math.min(ffQueue, dt * 720);
-    ffQueue -= simMinutes; if (ffQueue <= 0) window.__ffEnd = performance.now() + 3000;
-  }
   while (simMinutes > 0) {
     const step = Math.min(0.5, simMinutes);
     advanceTime(step);
     for (const npc of npcs) {
-      updateNpc(npc, step, window.innerWidth, window.innerHeight);
+      if (!npc.dead) updateNpc(npc, step, window.innerWidth, window.innerHeight);
     }
     simMinutes -= step;
   }
