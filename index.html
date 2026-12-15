@@ -5717,7 +5717,7 @@ function learn(npc, amount) {
 // Unlocks behind intelligence: he can't build a hut or campfire
 // right away until he has learned enough from other things.
 function refreshKnowledge(npc) {
-  if (gameMinutes < 1440) return;   // nothing learned instantly day 1
+  if (gameMinutes < 720) return;   // nothing learned instantly day 1
   const i = npc.intelligence;
   const k = npc.knowledge;
   // Discoveries learned from others unlock the same abilities.
@@ -5725,13 +5725,13 @@ function refreshKnowledge(npc) {
       ["wood","chopTrees"],["woodcraft","craftWood"],["bread","craftBread"],
       ["hut","buildHut"],["cleaning","cleaning"]])
     if (npc.discoveries.includes(disc)) k[flag] = true;
-  if (i >= 450 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
-  if (i >= 600 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
-  if (i >= 350 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
-  if (i >= 500 && k.chopTrees && npc.discoveries.includes("logs") && (npc.creativity ?? 5) >= 6 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
-  if (i >= 550 && npc.discoveries.includes("wheat") && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
-  if (i >= 400 && k.chopTrees && k.craftWood && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
-  if (i >= 550 && !k.cleaning) { k.cleaning = true; discover(npc, "cleaning", "Realized poop near home should be removed", 20); }
+  if (i >= 250 && npc.inspected && npc.inspected.grass && npc.discoveries.includes("seeds") && !k.farmWheat) { k.farmWheat = true; discover(npc, "farming", "Figured out farming seeds", 15); }
+  if (i >= 400 && !k.storeFood) { k.storeFood = true; discover(npc, "storing", "Learned to store food for later", 10); }
+  if (i >= 250 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
+  if (i >= 350 && k.chopTrees && npc.discoveries.includes("logs") && (npc.creativity ?? 5) >= 6 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
+  if (i >= 400 && npc.discoveries.includes("wheat") && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
+  if (i >= 300 && k.chopTrees && k.craftWood && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
+  if (i >= 400 && !k.cleaning) { k.cleaning = true; discover(npc, "cleaning", "Realized poop near home should be removed", 20); }
 }
 
 // Learning by inspecting: he has to walk up to things and study
