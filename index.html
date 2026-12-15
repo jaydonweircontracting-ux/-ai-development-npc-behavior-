@@ -2435,27 +2435,23 @@ function advanceTime(minutes) {
   const temp = areaTemp();
   for (const npc of npcs) {
     if (npc.dead) continue;
-    if (npc.hunger > (npc.prevHunger ?? npc.hunger) ||
-        npc.water > (npc.prevWater ?? npc.water)) {
-      npc.starveTimer = 0;   // ate or drank: the 24h clock resets
-    }
-    // Bread keeps him full longer: hunger drains half as fast
-    // while well fed.
+    // Track food and water deprivation independently. Eating must not
+    // erase a dehydration timer (and drinking must not erase starvation).
+    if (npc.hunger > 0) npc.starveTimer = 0;
+    if (npc.water > 0) npc.dehydrateTimer = 0;
     const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 600 : 300) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
-    const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 240);
-    const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
     npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 300 : 240));
-    if (npc.hunger > 0 && npc.water > 0) {
-      npc.starveTimer = 0;
-    } else {
-      npc.starveTimer = (npc.starveTimer || 0) + starvingMinutes;
+    const foodDeprived = npc.hunger <= 0;
+    const waterDeprived = npc.water <= 0;
+    if (foodDeprived) {
+      npc.starveTimer = (npc.starveTimer || 0) + minutes;
+      npc.health = Math.max(1, npc.health - minutes / 180);
     }
-    if (starvingMinutes > 0) {
-      const baby = npcAge(npc) < 2;
-      npc.health = Math.max(1, npc.health - starvingMinutes / (baby ? 30 : 60));
-      if (baby) npc.bodyHealth = Math.max(0, npc.bodyHealth - starvingMinutes / 60);
+    if (waterDeprived) {
+      npc.dehydrateTimer = (npc.dehydrateTimer || 0) + minutes;
+      npc.health = Math.max(1, npc.health - minutes / 120);
     }
     // Full food and water: health slowly heals back to full,
     // 1 HP per game hour, twice as fast while resting.
@@ -2487,14 +2483,12 @@ function advanceTime(minutes) {
       const b = berries.find(b => b.amount > 0 && Math.hypot(b.x-npc.x,b.y-npc.y) < 0.08);
       if (b) { b.amount -= 4; if (b.amount<=0) b.regrowAt = gameMinutes + 60; npc.hunger = Math.min(npc.maxHunger, npc.hunger + 5); npc.inventory.berries = (npc.inventory.berries||0) + 4; if (!npc.discoveries.includes("berries")) discover(npc, "berries", "Berries are food", 10); }
     }
-    // Freezing at 0 warmth: HP goes down like hunger, and 24
-    // hours freezing is death.
+    // Exposure is dangerous but should not kill an NPC in one bad night.
+    // Shelter/fire recovery and several days of persistent exposure matter.
     if (npc.warmth <= 0) {
       npc.coldTimer = (npc.coldTimer || 0) + minutes;
-      npc.health = Math.max(1, npc.health - minutes / 60);
-      if (npc.coldTimer >= 24 * 60) {
-        killNpc(npc, null, "freezing");
-      }
+      npc.health = Math.max(1, npc.health - minutes / 180);
+      if (npc.coldTimer >= 48 * 60) killNpc(npc, null, "freezing");
     } else {
       npc.coldTimer = 0;
     }
@@ -2938,8 +2932,12 @@ function advanceTime(minutes) {
     } else {
       npc.energy -= minutes / 600;   // slow passive drain; work and movement cost the rest
     }
-    if (npc.starveTimer >= (npcAge(npc) < 2 ? 12 : 24) * 60) {
+    // Death requires sustained deprivation, not a brief failure to find food.
+    if (npc.starveTimer >= (npcAge(npc) < 2 ? 36 : 72) * 60) {
       killNpc(npc, null, "starvation");
+    }
+    if (npc.dehydrateTimer >= (npcAge(npc) < 2 ? 24 : 48) * 60) {
+      killNpc(npc, null, "dehydration");
     }
     npc.prevHunger = npc.hunger;
     npc.prevWater = npc.water;
