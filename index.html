@@ -2495,19 +2495,22 @@ function advanceTime(minutes) {
     // erase a dehydration timer (and drinking must not erase starvation).
     if (npc.hunger > 0) npc.starveTimer = 0;
     if (npc.water > 0) npc.dehydrateTimer = 0;
-    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 600 : 300) *
+    // Slow the passive drain enough to give the AI time to reach food and water.
+    // Babies still need frequent care, but adults should not enter a lethal
+    // emergency after only a day or two of ordinary activity.
+    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 900 : 480) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
-    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 300 : 240));
+    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 420 : 360));
     const foodDeprived = npc.hunger <= 0;
     const waterDeprived = npc.water <= 0;
     if (foodDeprived) {
       npc.starveTimer = (npc.starveTimer || 0) + minutes;
-      npc.health = Math.max(1, npc.health - minutes / 180);
+      npc.health = Math.max(1, npc.health - minutes / 360);
     }
     if (waterDeprived) {
       npc.dehydrateTimer = (npc.dehydrateTimer || 0) + minutes;
-      npc.health = Math.max(1, npc.health - minutes / 120);
+      npc.health = Math.max(1, npc.health - minutes / 240);
     }
     // Full food and water: health slowly heals back to full,
     // 1 HP per game hour, twice as fast while resting.
@@ -2551,7 +2554,7 @@ function advanceTime(minutes) {
     }
     // Berries: know how to eat them automatically when hungry nearby.
     for (const b of berries) if (b.amount<=0 && b.regrowAt && gameMinutes>=b.regrowAt) { b.amount=16; b.regrowAt=0; }
-    if (npc.hunger <= 7 && npcAge(npc) >= 2 && !npc.dead) {
+    if (npc.hunger <= 8 && npcAge(npc) >= 2 && !npc.dead) {
       const b = berries.find(b => b.amount > 0 && Math.hypot(b.x-npc.x,b.y-npc.y) < 0.08);
       if (b) { b.amount -= 4; if (b.amount<=0) b.regrowAt = gameMinutes + 60; npc.hunger = Math.min(npc.maxHunger, npc.hunger + 5); npc.inventory.berries = (npc.inventory.berries||0) + 4; if (!npc.discoveries.includes("berries")) discover(npc, "berries", "Berries are food", 10); }
     }
@@ -2560,7 +2563,7 @@ function advanceTime(minutes) {
     if (npc.warmth <= 0) {
       npc.coldTimer = (npc.coldTimer || 0) + minutes;
       npc.health = Math.max(1, npc.health - minutes / 180);
-      if (npc.coldTimer >= 48 * 60) killNpc(npc, null, "freezing");
+      if (npc.coldTimer >= 96 * 60 && npc.health <= 1) killNpc(npc, null, "freezing");
     } else {
       npc.coldTimer = 0;
     }
@@ -3002,10 +3005,12 @@ function advanceTime(minutes) {
       npc.energy -= minutes / 600;   // slow passive drain; work and movement cost the rest
     }
     // Death requires sustained deprivation, not a brief failure to find food.
-    if (npc.starveTimer >= (npcAge(npc) < 2 ? 36 : 72) * 60) {
+    // Only prolonged, untreated deprivation is fatal. The decision system
+    // gets several days to recover an adult; infants still depend on care.
+    if (npc.starveTimer >= (npcAge(npc) < 2 ? 72 : 120) * 60) {
       killNpc(npc, null, "starvation");
     }
-    if (npc.dehydrateTimer >= (npcAge(npc) < 2 ? 24 : 48) * 60) {
+    if (npc.dehydrateTimer >= (npcAge(npc) < 2 ? 48 : 96) * 60) {
       killNpc(npc, null, "dehydration");
     }
     npc.prevHunger = npc.hunger;
@@ -4000,9 +4005,9 @@ function urgentNeed(npc) {
   // survive the journey to food/water. Waiting until 1-2 leaves no
   // margin when an NPC is slow, tired, or far from a resource.
   const options = [];
-  if (npc.water <= 4) options.push(["water", npc.water]);
-  if (npc.hunger <= 4) options.push(["food", npc.hunger]);
-  if (npc.warmth <= 3) options.push(["warmth", npc.warmth]);
+  if (npc.water <= 6) options.push(["water", npc.water]);
+  if (npc.hunger <= 6) options.push(["food", npc.hunger]);
+  if (npc.warmth <= 4) options.push(["warmth", npc.warmth]);
   if (!options.length) return null;
   options.sort((a, b) => a[1] - b[1]);
   return options[0][0];
