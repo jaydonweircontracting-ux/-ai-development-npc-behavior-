@@ -3533,6 +3533,22 @@ canvas.addEventListener("touchmove", e => {
   }
 }, { passive: true });
 canvas.addEventListener("pointerdown", (e) => {
+  // Discovery panel close button gets first priority over NPC/world taps.
+  if (showMemories && selectedNpc) {
+    const pw = Math.min(window.innerWidth - 24, 360);
+    const px = (window.innerWidth - pw) / 2;
+    const closeX = px + pw - 38, closeY = 78;
+    if (e.clientX >= closeX && e.clientX <= closeX + 28 &&
+        e.clientY >= closeY && e.clientY <= closeY + 28) {
+      showMemories = false;
+      window.__discScroll = 0;
+      return;
+    }
+    // Keep taps inside the open panel from selecting or moving NPCs.
+    const ph = Math.min(window.innerHeight - 90, 720);
+    if (e.clientX >= px && e.clientX <= px + pw &&
+        e.clientY >= 70 && e.clientY <= 70 + ph) return;
+  }
   const fb = followRect();
   if (showBars && e.clientX >= fb.x && e.clientX <= fb.x + fb.w &&
       e.clientY >= fb.y && e.clientY <= fb.y + fb.h) {
@@ -6264,6 +6280,17 @@ function drawMemoriesPanel(w, h) {
   const npc = selectedNpc;
   const pw = Math.min(w - 24, 360), ph = Math.min(h - 90, 720);
   const x = (w - pw) / 2, y = 70;
+  // Persistent close control in the discovery panel header.
+  const closeX = x + pw - 38, closeY = y + 8;
+  ctx.fillStyle = "rgba(190, 45, 45, 0.96)";
+  ctx.beginPath();
+  ctx.roundRect(closeX, closeY, 28, 28, 7);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 20px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("×", closeX + 14, closeY + 14);
   ctx.fillStyle = "rgba(10, 14, 10, 0.92)";
   ctx.beginPath();
   ctx.roundRect(x, y, pw, ph, 12);
