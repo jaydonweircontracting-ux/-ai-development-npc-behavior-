@@ -4167,6 +4167,26 @@ function isBedtime() {
   return hour >= 22 || hour < 2;
 }
 
+function needyBabyFor(caregiver) {
+  // Only care for infants this adult is responsible for. Pick the
+  // infant with the most urgent unmet need, not the first array entry.
+  const babies = npcs.filter(b => !b.dead && b !== caregiver &&
+    npcAge(b) < 2 &&
+    (b.parentId === caregiver.id || b.secondParentId === caregiver.id ||
+     b.caregiverId === caregiver.id) &&
+    (b.hunger <= 7 || b.water <= 6 || b.bathroom >= 7 || b.crying));
+  babies.sort((a, b) => {
+    const urgency = baby => Math.max(
+      (7 - baby.hunger) / 7,
+      (6 - baby.water) / 6,
+      baby.bathroom / 10,
+      baby.crying ? 0.5 : 0
+    );
+    return urgency(b) - urgency(a);
+  });
+  return babies[0] || null;
+}
+
 function updateNpc(npc, dt, w, h) {
   if (npc.dead) return;
   // Infants can't get food or water or really move: they stay
@@ -4211,7 +4231,8 @@ function updateNpc(npc, dt, w, h) {
   }
   if (npc.state === "collapsed") {
     // Critical needs still wake him: collapse must not starve him.
-    if (npc.hunger <= 2 || npc.water <= 2) {
+    if (npc.hunger <= 2 || npc.water <= 2 || npc.warmth <= 2 ||
+        needyBabyFor(npc)) {
       npc.state = "idle";
       npc.energy = 1;
       think(npc, "So hungry... must eat");
@@ -4316,7 +4337,7 @@ function updateNpc(npc, dt, w, h) {
     // often for someone else's baby than their own — and
     // neglecting a crying baby marks them.
     ensureTraits(npc);
-    const needyBaby = npcs.find(o => o !== npc && !o.dead && npcAge(o) < 2);
+    const needyBaby = needyBabyFor(npc);
     const ownBaby = needyBaby && (needyBaby.parentId === npc.id ||
                                   needyBaby.secondParentId === npc.id ||
                                   needyBaby.caregiverId === npc.id);
@@ -4569,7 +4590,7 @@ function updateNpc(npc, dt, w, h) {
       think(npc, "Careful... don't spill");
     }
   } else if (npc.state === "toCare") {
-    const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
+    const baby = needyBabyFor(npc);
     if (!baby) {
       npc.state = "returning";
     } else if (baby.water <= 5 && !npc.carryingWater) {
