@@ -3937,10 +3937,12 @@ function nearestTuft(npc, w, h) {
 // Which need to act on, or null. Critical (1-2) beats everything;
 // otherwise the lower of the two needs at or below the threshold.
 function urgentNeed(npc) {
-  // Food/water at 1-2, or super cold at warmth 2-3: huge priority.
+  // Interrupt socializing, care and optional work early enough to
+  // survive the journey to food/water. Waiting until 1-2 leaves no
+  // margin when an NPC is slow, tired, or far from a resource.
   const options = [];
-  if (npc.water <= CRITICAL_THRESHOLD) options.push(["water", npc.water]);
-  if (npc.hunger <= CRITICAL_THRESHOLD) options.push(["food", npc.hunger]);
+  if (npc.water <= 4) options.push(["water", npc.water]);
+  if (npc.hunger <= 4) options.push(["food", npc.hunger]);
   if (npc.warmth <= 3) options.push(["warmth", npc.warmth]);
   if (!options.length) return null;
   options.sort((a, b) => a[1] - b[1]);
@@ -4788,7 +4790,10 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "toWash";
     }
   } else if (npc.state === "toWash") {
-    const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - npc.radius + 4) / h;
+    const center = riverYAt(npc.x * w, h);
+    const northSide = npc.y * h < center;
+    const bankY = (center + (northSide ? -1 : 1) *
+      (river.width / 2 + npc.radius - 4)) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
       npc.state = "washing";
       npc.drinkTimer = 2;
@@ -4843,8 +4848,13 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "returning";
     }
   } else if (npc.state === "toWater") {
-    // Stand at the bank, dot touching the water.
-    const bankY = (riverYAt(npc.x * w, h) - river.width / 2 - npc.radius + 4) / h;
+    // Approach the nearest bank on the NPC's current side. Always
+    // targeting the north bank strands south-bank NPCs against the
+    // river collision wall until the stuck-task reset fires.
+    const center = riverYAt(npc.x * w, h);
+    const northSide = npc.y * h < center;
+    const bankY = (center + (northSide ? -1 : 1) *
+      (river.width / 2 + npc.radius - 4)) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
       npc.state = "drinking";
       npc.drinkTimer = 2;
