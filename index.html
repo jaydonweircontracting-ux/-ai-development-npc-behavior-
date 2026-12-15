@@ -4338,20 +4338,11 @@ function updateNpc(npc, dt, w, h) {
     // before doing anything else.
     npc.state = "toWash";
   }
-  else if (npc.bathroom >= 2 &&
+  else if (npc.bathroom >= 4.5 &&
            npc.state !== "toBathroom" && npc.state !== "relieving") {
-    // Desperate: bathroom beats everything, even critical needs
-    // and sleep, so he releases when needed instead of waiting
-    // until he shits himself at 10.
-    npc.insideHut = false;
-    npc.state = "toBathroom";
-    npc.bathroomSpot = null;
-  }
-  else if (!critical && npc.bathroom >= 2 &&
-           npc.state !== "toBathroom" && npc.state !== "relieving" &&
-           npc.state !== "sleeping") {
-    // Bathroom getting full: go find a spot away from home and
-    // relieve himself well before it hits 10.
+    // Normal adult bathroom routine: roughly once daily, sometimes
+    // twice depending on meals and water. Keep urgent needs ahead
+    // of optional work, but don't interrupt every few hours.
     npc.insideHut = false;
     npc.state = "toBathroom";
     npc.bathroomSpot = null;
@@ -4805,7 +4796,7 @@ function updateNpc(npc, dt, w, h) {
     }
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
-      npc.bathroom = Math.min(10, npc.bathroom + 0.5);   // drinking fills it
+      npc.bathroom = Math.min(10, npc.bathroom + 0.25);  // drinking gradually fills it
       npc.energy -= 0.5;   // getting water costs energy, drinking gives some back
       discover(npc, "water", "Found drinking water in the river", 10); learn(npc, 2); injuryRoll(npc, 0.03, "getting water");
       // Efficient: already out for water, so top up food too if
@@ -4976,7 +4967,7 @@ function updateNpc(npc, dt, w, h) {
         }
       }
       npc.eatItem = null;
-      npc.bathroom = Math.min(10, npc.bathroom + 0.5);   // eating fills it
+      npc.bathroom = Math.min(10, npc.bathroom + 0.25);  // eating gradually fills it
       // Efficient: top up water on the same trip if it's getting
       // low; if thirst is decent, get back to work.
       npc.state = npc.water <= 7 ? "toWater" : "returning";
