@@ -3579,6 +3579,20 @@ canvas.addEventListener("pointerdown", (e) => {
     showBars = false;
     return;
   }
+  // Skip controls have absolute input priority. Test them before
+  // NPC hitboxes so a character standing behind a button cannot steal
+  // the tap. The same hit area is used for mouse, pen and touch.
+  if (ffQueue <= 0) {
+    for (const b of ffButtonRects(window.innerWidth)) {
+      if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
+          e.clientY >= b.y && e.clientY <= b.y + b.h) {
+        runInstantTimeSkip(b.minutes);
+        return;
+      }
+    }
+  }
+  if (ffQueue > 0) return;
+
   // Pick up / place the baby: with the baby selected, tapping
   // the ground places them there for convenience.
   if (selectedNpc && npcAge(selectedNpc) < 2 && showBars &&
@@ -3607,18 +3621,7 @@ canvas.addEventListener("pointerdown", (e) => {
     showMemories = !showMemories;
     return;
   }
-  // One time skip at a time: presses don't stack. The current
-  // skip has to finish playing out before the next can start.
-  if (ffQueue > 0) return;
-  for (const b of ffButtonRects(window.innerWidth)) {
-    if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
-        e.clientY >= b.y && e.clientY <= b.y + b.h) {
-      // Finish immediately, but simulate every substep so NPC decisions
-      // and needs remain consistent with ordinary play.
-      runInstantTimeSkip(b.minutes);
-      break;
-    }
-  }
+  // Skip-button taps were handled first, before NPC hitboxes.
 });
 
 function resize() {
@@ -3886,20 +3889,15 @@ function drawLighting(w, h) {
     const fy = (campfire.y * h - camY) * camZoom;
     const radius = 175 * camZoom;
     ctx.save();
-    ctx.globalCompositeOperation = "destination-out";
-    const cutout = ctx.createRadialGradient(fx, fy, 8 * camZoom, fx, fy, radius);
-    cutout.addColorStop(0, "rgba(0,0,0,0.96)");
-    cutout.addColorStop(0.45, "rgba(0,0,0,0.72)");
-    cutout.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = cutout;
-    ctx.beginPath();
-    ctx.arc(fx, fy, radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = "source-over";
-    const warm = ctx.createRadialGradient(fx, fy, 5 * camZoom, fx, fy, radius * 0.82);
-    warm.addColorStop(0, "rgba(255, 170, 75, 0.22)");
-    warm.addColorStop(0.55, "rgba(255, 125, 45, 0.09)");
-    warm.addColorStop(1, "rgba(255, 100, 25, 0)");
+    // Never erase the world canvas: the old destination-out cutout
+    // punched through every rendered layer and exposed the green page
+    // background. Use a warm additive glow over the night tint instead.
+    ctx.globalCompositeOperation = "screen";
+    const warm = ctx.createRadialGradient(fx, fy, 5 * camZoom, fx, fy, radius);
+    warm.addColorStop(0, "rgba(255, 145, 55, 0.48)");
+    warm.addColorStop(0.32, "rgba(255, 115, 35, 0.25)");
+    warm.addColorStop(0.7, "rgba(255, 95, 25, 0.08)");
+    warm.addColorStop(1, "rgba(255, 80, 15, 0)"); 
     ctx.fillStyle = warm;
     ctx.beginPath();
     ctx.arc(fx, fy, radius * 0.82, 0, Math.PI * 2);
