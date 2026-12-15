@@ -2860,9 +2860,6 @@ function advanceTime(minutes) {
     // correlation: plan ahead, learn from outcomes.
     if (npc.hunger <= 6 && npc.inventory.bread === 0 && npc.state === "wandering")
       npc.state = "returning";
-    // Hard river clamp: nobody crosses, ever (bridges later).
-    if (npc.homeY < river.y) npc.y = Math.min(npc.y, river.y - 0.04);
-    else npc.y = Math.max(npc.y, river.y + 0.04);
     // Rain/weather random: wet, cold drain, mood, crops grow.
     if (Math.random() < minutes / 10080) npc.wet = true;
     // Animals/hunting/fishing/cooking, weather, performance,
