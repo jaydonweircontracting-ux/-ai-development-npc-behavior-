@@ -4292,7 +4292,7 @@ function updateNpc(npc, dt, w, h) {
     // before doing anything else.
     npc.state = "toWash";
   }
-  else if (npc.bathroom >= 6 &&
+  else if (npc.bathroom >= 2 &&
            npc.state !== "toBathroom" && npc.state !== "relieving") {
     // Desperate: bathroom beats everything, even critical needs
     // and sleep, so he releases when needed instead of waiting
@@ -4301,7 +4301,7 @@ function updateNpc(npc, dt, w, h) {
     npc.state = "toBathroom";
     npc.bathroomSpot = null;
   }
-  else if (!critical && npc.bathroom >= 3 &&
+  else if (!critical && npc.bathroom >= 2 &&
            npc.state !== "toBathroom" && npc.state !== "relieving" &&
            npc.state !== "sleeping") {
     // Bathroom getting full: go find a spot away from home and
