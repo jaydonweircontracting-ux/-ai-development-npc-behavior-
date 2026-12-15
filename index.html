@@ -3919,7 +3919,7 @@ function sameSideOfRiver(npc, tx, ty, w, h) {
   // actual pathfinding boundary; home distance is not a hard limit.
   const npcNorth = npc.y * h < riverYAt(npc.x * w, h);
   const targetNorth = ty * h < riverYAt(tx * w, h);
-  return npcNorth === targetNorth;
+  return true; // swim smoothly across
 }
 
 function nearestTuft(npc, w, h) {
