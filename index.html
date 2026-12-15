@@ -4342,9 +4342,7 @@ function updateNpc(npc, dt, w, h) {
   }
   else if (!critical && !["toCare","caring","toFetchFood","fetchingFood","toFetchWater","fetchingWater"].includes(npc.state) &&
            gameMinutes >= (npc.careRefuseUntil || 0) &&
-           npcs.some(o => o !== npc && !o.dead && npcAge(o) < 2 &&
-                          (o.hunger <= ((o.parentId === npc.id || o.secondParentId === npc.id || o.caregiverId === npc.id) ? 7 : 5) ||
-                           o.water <= 6 || o.bathroom >= 7 || o.crying))) {
+           needyBabyFor(npc)) {
     // Take care of the infant: feed, water, clean. But a
     // super-evil or loveless adult sometimes refuses — more
     // often for someone else's baby than their own — and
@@ -4654,7 +4652,7 @@ function updateNpc(npc, dt, w, h) {
 
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
-      const baby = npcs.find(o => o !== npc && npcAge(o) < 2);
+      const baby = needyBabyFor(npc);
       if (baby) {
         const changedDiaper = baby.bathroom >= 7;
         if (baby.hunger <= 7 && (npc.carryingFood || npc.inventory.bread > 0 ||
