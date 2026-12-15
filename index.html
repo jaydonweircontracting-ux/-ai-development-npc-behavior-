@@ -2411,7 +2411,7 @@ function runInstantTimeSkip(totalMinutes) {
   // decisions, conversations, aging and world regrowth in sync while
   // avoiding a visible real-time fast-forward animation.
   let remaining = Math.max(0, totalMinutes);
-  const stepSize = totalMinutes > 24 * 60 ? 60 : 0.5; // 5-minute decision slices for long skips; finer for short skips
+  const stepSize = totalMinutes > 24 * 60 ? 5 : 0.5; // 5-minute decision slices for long skips; finer for short skips
   let safety = 0;
   while (remaining > 0 && safety++ < totalMinutes * 2 + 10) {
     const step = Math.min(stepSize, remaining);
