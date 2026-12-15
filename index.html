@@ -1258,7 +1258,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     // Internal intelligence 1-10 and personality, rolled fresh
     // every new game: some NPCs are smart and efficient, some are
     // stupid, slow, forgetful, and do things in a different order.
-    intelligence: 200 + Math.floor(Math.pow(Math.random(), 1.2) * 600),   // 1-1000 scale
+    intelligence: 300 + Math.floor(Math.pow(Math.random(), 1.1) * 600),   // 1-1000 scale
     focus: ["balanced", "farmer", "builder", "firekeeper"][Math.floor(Math.random() * 4)],
     laziness: Math.random(),
     // Simulated personality traits, rolled fresh each game.
@@ -2438,12 +2438,12 @@ function advanceTime(minutes) {
     }
     // Bread keeps him full longer: hunger drains half as fast
     // while well fed.
-    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 480 : 240) *
+    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 600 : 300) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
     const untilEmpty = Math.min(npc.hunger * hungerMinutesPerPoint, npc.water * 120);
     const starvingMinutes = Math.max(0, minutes - untilEmpty);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
-    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 240 : 180));
+    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 300 : 240));
     if (npc.hunger > 0 && npc.water > 0) {
       npc.starveTimer = 0;
     } else {
