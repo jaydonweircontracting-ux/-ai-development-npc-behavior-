@@ -6355,7 +6355,7 @@ function tick(now) {
   lastTick = now;
   // Ordinary live simulation remains one game minute per real second.
   let simMinutes = dt;
-  if (ffQueue > 0) { simMinutes = Math.min(ffQueue, 240); ffQueue -= simMinutes; if (ffQueue<=0) window.__ffEnd = performance.now()+3000; }
+  if (ffQueue > 0) { simMinutes = Math.min(ffQueue, 1440); ffQueue -= simMinutes; if (ffQueue<=0) window.__ffEnd = performance.now()+3000; }
   while (simMinutes > 0) {
     const step = Math.min(0.5, simMinutes);
     advanceTime(step);
