@@ -3052,6 +3052,14 @@ function advanceTime(minutes) {
       const a = npcs[i], b = npcs[j];
       if (a.dead || b.dead || a.talkCooldown > 0 || b.talkCooldown > 0) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
+      // Social time is optional. Never let a nearby person pull an NPC
+      // away from survival, recovery, exploration or an active task.
+      const socialStates = ["idle", "wandering", "takingBreak"];
+      const safeToSocialize = npc => socialStates.includes(npc.state) &&
+        npc.hunger > 6 && npc.water > 6 && npc.warmth > 5 &&
+        npc.health > 5 && npc.energy > 2 && npc.bodyHealth > 3 &&
+        !npc.flu && !npc.crying;
+      if (!safeToSocialize(a) || !safeToSocialize(b)) continue;
       // Cave people inspect each other first: cautious circling
       // and sniffing before any talk or wandering off together.
       if (!a.inspectedPeople?.[b.id] || !b.inspectedPeople?.[a.id]) {
@@ -3452,10 +3460,12 @@ function advanceTime(minutes) {
       }
       // Annoying people come back sooner; their listeners need
       // a longer break before talking to anyone again.
-      a.talkCooldown = (a.language < 20 ? 60 : 360) * (11 - (a.chatty ?? 5)) / 5 *
-        (a.annoying >= 8 ? 0.5 : 1) * (b.annoying >= 8 ? 1.6 : 1);
-      b.talkCooldown = (b.language < 20 ? 60 : 360) * (11 - (b.chatty ?? 5)) / 5 *
-        (b.annoying >= 8 ? 0.5 : 1) * (a.annoying >= 8 ? 1.6 : 1);
+      // Long gaps between conversations keep socializing from becoming
+      // the default activity. Chatty traits still shorten the interval.
+      a.talkCooldown = (a.language < 20 ? 360 : 900) * (11 - (a.chatty ?? 5)) / 5 *
+        (a.annoying >= 8 ? 0.7 : 1) * (b.annoying >= 8 ? 1.4 : 1);
+      b.talkCooldown = (b.language < 20 ? 360 : 900) * (11 - (b.chatty ?? 5)) / 5 *
+        (b.annoying >= 8 ? 0.7 : 1) * (a.annoying >= 8 ? 1.4 : 1);
     }
   }
 }
@@ -3873,10 +3883,8 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
 // He knows he can't cross the river, so he doesn't even try:
 // resource targets are only picked on his own side of the water.
 function sameSideOfRiver(npc, tx, ty, w, h) {
-  // Stay in the starting area: new places are scary. Targets
-  // far from home are ignored unless desperate.
-  if (Math.hypot(tx - npc.homeX, ty - npc.homeY) > 0.7 &&
-      npc.hunger > 2 && npc.water > 2) return false;
+  // Explore the full reachable side of the map. The river is the
+  // actual pathfinding boundary; home distance is not a hard limit.
   const npcNorth = npc.y * h < riverYAt(npc.x * w, h);
   const targetNorth = ty * h < riverYAt(tx * w, h);
   return npcNorth === targetNorth;
@@ -5223,12 +5231,23 @@ function updateNpc(npc, dt, w, h) {
       npc.drinkTimer -= dt * workRate(npc);
     } else {
       if (!npc.wanderTarget) {
-        // Curious personalities explore farther from home.
-        const range = (0.6 + npc.curiosity * 0.9) * (npc.fear >= 7 ? 0.5 : npc.fear <= 3 ? 1.4 : 1);
-        npc.wanderTarget = {
-          x: npc.homeX + (Math.random() * 0.24 - 0.12) * range,
-          y: npc.homeY + (Math.random() * 0.16 - 0.08) * range,
+        // Deliberate exploration: travel well beyond the immediate
+        // home area, but choose a destination on this side of the river.
+        const range = (0.9 + npc.curiosity * 1.5) *
+          (npc.fear >= 7 ? 0.45 : npc.fear <= 3 ? 1.35 : 1);
+        let destination = null;
+        for (let attempt = 0; attempt < 10 && !destination; attempt++) {
+          const tx = Math.max(0.05, Math.min(9.95,
+            npc.x + (Math.random() * 2 - 1) * range));
+          const ty = Math.max(0.05, Math.min(0.95,
+            npc.y + (Math.random() * 2 - 1) * range * 0.55));
+          if (sameSideOfRiver(npc, tx, ty, w, h)) destination = { x: tx, y: ty };
+        }
+        npc.wanderTarget = destination || {
+          x: Math.max(0.05, Math.min(9.95, npc.x + (Math.random() < 0.5 ? -0.25 : 0.25))),
+          y: npc.y
         };
+        npc.explorationTrips = (npc.explorationTrips || 0) + 1;
       }
       if (moveToward(npc, npc.wanderTarget.x, npc.wanderTarget.y, dt, w, h, 25)) {
         npc.wanderTarget = null;
