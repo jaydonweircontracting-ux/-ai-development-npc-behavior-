@@ -2522,8 +2522,24 @@ function advanceTime(minutes) {
     // and negates the drain. The fire refills it fast; the hut
     // shelters from most of the drain.
     const effTemp = temp + (npc.insulation || 0);
-    if (nearFire(npc)) {
-      npc.warmth = Math.min(npc.maxWarmth, npc.warmth + minutes / 10);
+    // A campfire radiates heat into the surrounding area. Heat fades
+    // with distance: nearby NPCs warm quickly, while those at the
+    // edge receive a smaller benefit. This works day and night.
+    const fireDistance = campfire
+      ? Math.hypot(npc.x - campfire.x, npc.y - campfire.y)
+      : Infinity;
+    const fireHeat = campfire
+      ? Math.max(0, 1 - fireDistance / 0.30)
+      : 0;
+    if (fireHeat > 0) {
+      const fireRecovery = (0.12 + fireHeat * 0.78) * minutes;
+      npc.warmth = Math.min(npc.maxWarmth, npc.warmth + fireRecovery);
+      // Radiant heat offsets most environmental cooling near the fire.
+      if (effTemp < 8 && fireHeat < 0.95) {
+        const residualDrain = (8 - effTemp) * 0.08 * minutes / 60 *
+          (1 - fireHeat * 0.85);
+        npc.warmth = Math.max(0, npc.warmth - residualDrain);
+      }
     } else if (effTemp < 8) {
       let drain = (8 - effTemp) * 0.08 * minutes / 60;
       if (npc.insideHut) drain /= 4;
