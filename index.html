@@ -3414,9 +3414,9 @@ function advanceTime(minutes) {
       }
       // Annoying people come back sooner; their listeners need
       // a longer break before talking to anyone again.
-      a.talkCooldown = (a.language < 20 ? 20 : 180) * (11 - (a.chatty ?? 5)) / 5 *
+      a.talkCooldown = (a.language < 20 ? 60 : 360) * (11 - (a.chatty ?? 5)) / 5 *
         (a.annoying >= 8 ? 0.5 : 1) * (b.annoying >= 8 ? 1.6 : 1);
-      b.talkCooldown = (b.language < 20 ? 20 : 180) * (11 - (b.chatty ?? 5)) / 5 *
+      b.talkCooldown = (b.language < 20 ? 60 : 360) * (11 - (b.chatty ?? 5)) / 5 *
         (b.annoying >= 8 ? 0.5 : 1) * (a.annoying >= 8 ? 1.6 : 1);
     }
   }
