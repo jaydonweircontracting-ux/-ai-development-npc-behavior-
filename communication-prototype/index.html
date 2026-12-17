@@ -1316,7 +1316,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     // Internal intelligence 1-10 and personality, rolled fresh
     // every new game: some NPCs are smart and efficient, some are
     // stupid, slow, forgetful, and do things in a different order.
-    intelligence: 300 + Math.floor(Math.pow(Math.random(), 1.1) * 600),   // 1-1000 scale
+    intelligence: 10 + Math.floor(Math.random() * 21),   // starts inexperienced; knowledge is earned through learning
     focus: ["balanced", "farmer", "builder", "firekeeper"][Math.floor(Math.random() * 4)],
     laziness: Math.random(),
     // Simulated personality traits, rolled fresh each game.
@@ -1368,7 +1368,8 @@ function makeNpc(id, x, y, ageYears, gender) {
     commLog: [],         // who said what, for building on past talks
     ageDays: Math.max(0, (ageYears - 1) * 12),
     gender: gender || (Math.random() < 0.5 ? "Male" : "Female"),
-    language: 100, // fluent communication in this prototype
+    language: 100, // spoken language is shared at start; this does NOT mean literacy
+    literacy: 0, writingLearned: false, wroteBook: false,
     wellFedUntil: 0 };
 }
 
@@ -1378,8 +1379,8 @@ const npcs = [
   makeNpc(1, 0.46, 0.59, 24, "Male"),
   makeNpc(2, 0.54, 0.59, 23, "Female"),
 ];
-// Both begin with enough shared language to hold real conversations.
-for (const npc of npcs) npc.language = 100;
+// Both begin able to speak to each other, but neither starts literate.
+for (const npc of npcs) { npc.language = 100; npc.literacy = 0; npc.writingLearned = false; npc.wroteBook = false; }
 
 let selectedNpc = npcs[0];
 for (const npc of npcs) {
@@ -2089,6 +2090,24 @@ function dramaTick(npc, minutes) {
 // real (bounded) consequences. Driven by bars and personality.
 function lifeTick(npc, minutes) {
   if (npc.dead || npcAge(npc) < 4) return;
+  // Spoken language is not literacy. Writing must emerge after a
+  // sustained history of observation, memory and discoveries.
+  if (gameMinutes >= 30 * 1440 && npc.language >= 60 &&
+      npc.intelligence >= 250 && npc.discoveries.length >= 5 &&
+      npc.memories.length >= 8 && !npc.discoveries.includes("writing")) {
+    discover(npc, "writing", "Learned to record ideas with marks", 20);
+  }
+  if (npc.discoveries.includes("writing")) {
+    npc.writingLearned = true;
+    npc.literacy = Math.min(100, (npc.literacy || 0) + minutes / 1440 * 0.12);
+  }
+  // A first book is a major cultural step: require writing, practice,
+  // accumulated memories and at least three months of lived history.
+  if (gameMinutes >= 90 * 1440 && npc.writingLearned &&
+      npc.literacy >= 5 && npc.memories.length >= 12 && !npc.wroteBook) {
+    npc.wroteBook = true;
+    discover(npc, "books", "Wrote a book preserving our shared history", 30);
+  }
   npc.lifeCooldown = Math.max(0, (npc.lifeCooldown || 0) - minutes);
   if (npc.lifeCooldown > 0) return;
   if (!["idle", "wandering", "resting", "warming", "takingBreak"]
@@ -2635,7 +2654,7 @@ function advanceTime(minutes) {
     if (npc.hunger <= 0 || npc.water <= 0) intDrain += 4;   // starving brain
     if (npc.flu) intDrain += 2;
     if (intDrain > 0) {
-      npc.intelligence = Math.max(120, npc.intelligence - intDrain * minutes / 300);
+      npc.intelligence = Math.max(1, npc.intelligence - intDrain * minutes / 300);
     }
     // Mushroom poisoning: slow HP loss down to near death (1 HP).
     // Surviving it teaches him a lot.
@@ -2907,15 +2926,11 @@ function advanceTime(minutes) {
     // topics, memories, needs, bars, relationships.
     // Intelligent exploring: wander farther when fed/curious,
     // search out food patches, remember good spots.
-    // Clothing (insulation), books/history writing, new
-    // discoveries as systems are added.
-    if (gameMinutes > 10080 && npc.intelligence >= 700 && !npc.clothing) {
+    // Clothing is a learned technology, not a free day-one unlock.
+    if (gameMinutes >= 14 * 1440 && npc.intelligence >= 700 &&
+        npc.discoveries.length >= 8 && !npc.clothing) {
       npc.clothing = true; npc.insulation = 6;
       discover(npc, "clothing", "Made clothing to stay warm", 20);
-    }
-    if (npc.language >= 60 && npc.intelligence >= 750 && !npc.wroteBook) {
-      npc.wroteBook = true;
-      discover(npc, "books", "Wrote down our history", 30);
     }
     // Invent own food/crafting: mushroom soup, grass salad,
     // roasted seeds, stone axe, leaf wrap, mud pot, rope.
@@ -6432,10 +6447,14 @@ function drawMemoriesPanel(w, h) {
   ctx.fillText(`Evilness ${npc.evil.toFixed(1)}/10 · Annoying ${npc.annoying.toFixed(1)}/10 · Love ${npc.love.toFixed(1)}/10`, x + 16, ly); ly += 22;
   ctx.fillStyle = "#9be15d";
   const unlocks = [
-    ["Farming 650", npc.knowledge.farmWheat], ["Storing 150", npc.knowledge.storeFood],
-    ["Wood 200", npc.knowledge.chopTrees], ["Mining 250", npc.intelligence >= 250],
-    ["Bread/Woodcraft 300", npc.knowledge.craftBread], ["Fire 350", npc.knowledge.fire],
-    ["Campfire 380", !!campfire], ["Hut 450", npc.knowledge.buildHut],
+    ["Farming (learn seeds + inspect grass)", npc.knowledge.farmWheat],
+    ["Food storage (intelligence 400)", npc.knowledge.storeFood],
+    ["Wood gathering (inspect trees)", npc.knowledge.chopTrees],
+    ["Mining (inspect rocks)", npc.discoveries.includes("stone")],
+    ["Bread (wheat + learning)", npc.knowledge.craftBread],
+    ["Fire (discover with flint + sticks)", npc.knowledge.fire],
+    ["Campfire (fire + materials)", !!campfire],
+    ["Hut (wood + woodcraft)", npc.knowledge.buildHut],
   ];
   ctx.font = "13px system-ui, sans-serif";
   for (const [label, got] of unlocks) {
