@@ -163,6 +163,64 @@ function adjustRel(me, other, delta) {
       family: false, metDay: Math.floor(gameMinutes / 1440) + 1 };
   me.relationships[other.id].value =
     clampBar(me.relationships[other.id].value + delta);
+  me.relationships[other.id].name = other.name;
+}
+// A bond is a history, not just a number. Each person can feel
+// differently about the same relationship, so stages are tracked
+// independently while important moments are remembered by both.
+function relationshipStage(value, tension = 0) {
+  if (tension >= 7 || value <= 2) return "strained";
+  if (value <= 3.5) return "distant";
+  if (value < 5.5) return "acquaintance";
+  if (value < 7) return "friendly";
+  if (value < 9) return "friend";
+  return "close friend";
+}
+function trackRelationshipMilestones(a, b) {
+  if (!a || !b || a.dead || b.dead || a === b) return;
+  for (const [me, other] of [[a, b], [b, a]]) {
+    if (!me.relationships) me.relationships = {};
+    if (!me.relationships[other.id]) {
+      me.relationships[other.id] = { name: other.name, value: 5,
+        family: false, metDay: Math.floor(gameMinutes / 1440) + 1 };
+    }
+    const rel = me.relationships[other.id];
+    rel.name = other.name;
+    const next = rel.family ? "family" :
+      relationshipStage(rel.value, tensionOf(me, other));
+    const previous = rel.stage;
+    if (previous && previous !== next) {
+      const improved = ["strained","distant","acquaintance","friendly","friend","close friend","family"].indexOf(next) >
+        ["strained","distant","acquaintance","friendly","friend","close friend","family"].indexOf(previous);
+      remember(me, improved
+        ? `My relationship with ${other.name} has grown: we're ${next} now`
+        : `Things changed between ${other.name} and me. We're ${next} now`);
+    }
+    rel.stage = next;
+    rel.stageChangedDay = previous === next ? (rel.stageChangedDay || Math.floor(gameMinutes / 1440) + 1) :
+      Math.floor(gameMinutes / 1440) + 1;
+  }
+}
+function rememberSharedMoment(a, b, kind, detail) {
+  if (!a || !b || a.dead || b.dead || a === b) return;
+  const meaningful = ["share","care","gift","apology","peace","play","love",
+    "plan","fight","refuse","leave","threat","mock","kind"].includes(kind);
+  if (!meaningful) return;
+  for (const [me, other] of [[a, b], [b, a]]) {
+    const mem = pairTalkMemory(me, other);
+    if (!Array.isArray(mem.sharedMoments)) mem.sharedMoments = [];
+    const last = mem.sharedMoments[mem.sharedMoments.length - 1];
+    if (last && last.kind === kind && gameMinutes - last.at < 180) continue;
+    const event = { at: gameMinutes, day: Math.floor(gameMinutes / 1440) + 1,
+      kind, detail: String(detail || kind).slice(0, 120) };
+    mem.sharedMoments.push(event);
+    if (mem.sharedMoments.length > 12) mem.sharedMoments.shift();
+    if (gameMinutes - (mem.lastSharedMemoryAt || -Infinity) >= 360) {
+      remember(me, `With ${other.name}: ${event.detail}`);
+      mem.lastSharedMemoryAt = gameMinutes;
+    }
+  }
+  trackRelationshipMilestones(a, b);
 }
 function holdGrudge(victim, actor, what) {
   victim.grudges = victim.grudges || {};
@@ -1898,6 +1956,7 @@ function talkImpact(a, b, kind, lineA, lineB) {
         b.seekId = a.id; b.seekUntil = gameMinutes + 3 * 60;
       }
     }
+    rememberSharedMoment(a, b, kind, lineA || kind);
   } finally { inTalkImpact = false; }
 }
 // Drama cools and heals over time; gossip lands; apologies happen
@@ -3395,6 +3454,7 @@ function advanceTime(minutes) {
       }
       if (relAB >= 8) remember(a, `${b.name} is a close friend`);
       if (relAB <= 2) remember(a, `I can't stand ${b.name}`);
+      trackRelationshipMilestones(a, b);
       // Relationships play out like real life: fighting when they
       // hate each other, playing and working together when close,
       // partnership and family when love grows.
@@ -6417,7 +6477,7 @@ function drawMemoriesPanel(w, h) {
   }
   for (const r of rels) {
     ctx.fillStyle = "#cccccc";
-    ctx.fillText(`${r.full} (${r.family ? "family" : "friend"})`, x + 16, ly);
+    ctx.fillText(`${r.full} (${r.family ? "family" : (r.stage || relationshipStage(r.value, 0))})`, x + 16, ly);
     // Relationship bar 1-10
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(x + 130, ly + 1, 110, 10);
