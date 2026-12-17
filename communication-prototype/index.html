@@ -3065,11 +3065,10 @@ function advanceTime(minutes) {
       const a = npcs[i], b = npcs[j];
       if (a.dead || b.dead || a.talkCooldown > 0 || b.talkCooldown > 0) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
-      // Social time is optional. Never let a nearby person pull an NPC
-      // away from survival, recovery, exploration or an active task.
-      // People can talk while working if they naturally meet.
-      // Conversation happens in place: it must never replace a job,
-      // redirect travel, or pull someone away from an urgent need.
+      // Social time is optional. Only idle, resting, warming or taking
+      // a break can open a conversation. Exploration, inspection, travel,
+      // gathering and construction always keep priority over socializing.
+      // Conversation happens in place and never redirects an active task.
       const socialStates = ["idle", "takingBreak", "resting", "warming"];
       const safeToSocialize = npc => socialStates.includes(npc.state) &&
         npc.hunger > 4 && npc.water > 4 && npc.warmth > 4 &&
