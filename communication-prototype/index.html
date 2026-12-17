@@ -163,6 +163,64 @@ function adjustRel(me, other, delta) {
       family: false, metDay: Math.floor(gameMinutes / 1440) + 1 };
   me.relationships[other.id].value =
     clampBar(me.relationships[other.id].value + delta);
+  me.relationships[other.id].name = other.name;
+}
+// A bond is a history, not just a number. Each person can feel
+// differently about the same relationship, so stages are tracked
+// independently while important moments are remembered by both.
+function relationshipStage(value, tension = 0) {
+  if (tension >= 7 || value <= 2) return "strained";
+  if (value <= 3.5) return "distant";
+  if (value < 5.5) return "acquaintance";
+  if (value < 7) return "friendly";
+  if (value < 9) return "friend";
+  return "close friend";
+}
+function trackRelationshipMilestones(a, b) {
+  if (!a || !b || a.dead || b.dead || a === b) return;
+  for (const [me, other] of [[a, b], [b, a]]) {
+    if (!me.relationships) me.relationships = {};
+    if (!me.relationships[other.id]) {
+      me.relationships[other.id] = { name: other.name, value: 5,
+        family: false, metDay: Math.floor(gameMinutes / 1440) + 1 };
+    }
+    const rel = me.relationships[other.id];
+    rel.name = other.name;
+    const next = rel.family ? "family" :
+      relationshipStage(rel.value, tensionOf(me, other));
+    const previous = rel.stage;
+    if (previous && previous !== next) {
+      const improved = ["strained","distant","acquaintance","friendly","friend","close friend","family"].indexOf(next) >
+        ["strained","distant","acquaintance","friendly","friend","close friend","family"].indexOf(previous);
+      remember(me, improved
+        ? `My relationship with ${other.name} has grown: we're ${next} now`
+        : `Things changed between ${other.name} and me. We're ${next} now`);
+    }
+    rel.stage = next;
+    rel.stageChangedDay = previous === next ? (rel.stageChangedDay || Math.floor(gameMinutes / 1440) + 1) :
+      Math.floor(gameMinutes / 1440) + 1;
+  }
+}
+function rememberSharedMoment(a, b, kind, detail) {
+  if (!a || !b || a.dead || b.dead || a === b) return;
+  const meaningful = ["share","care","gift","apology","peace","play","love",
+    "plan","fight","refuse","leave","threat","mock","kind"].includes(kind);
+  if (!meaningful) return;
+  for (const [me, other] of [[a, b], [b, a]]) {
+    const mem = pairTalkMemory(me, other);
+    if (!Array.isArray(mem.sharedMoments)) mem.sharedMoments = [];
+    const last = mem.sharedMoments[mem.sharedMoments.length - 1];
+    if (last && last.kind === kind && gameMinutes - last.at < 180) continue;
+    const event = { at: gameMinutes, day: Math.floor(gameMinutes / 1440) + 1,
+      kind, detail: String(detail || kind).slice(0, 120) };
+    mem.sharedMoments.push(event);
+    if (mem.sharedMoments.length > 12) mem.sharedMoments.shift();
+    if (gameMinutes - (mem.lastSharedMemoryAt ?? -Infinity) >= 360) {
+      remember(me, `With ${other.name}: ${event.detail}`);
+      mem.lastSharedMemoryAt = gameMinutes;
+    }
+  }
+  trackRelationshipMilestones(a, b);
 }
 function holdGrudge(victim, actor, what) {
   victim.grudges = victim.grudges || {};
@@ -1898,6 +1956,7 @@ function talkImpact(a, b, kind, lineA, lineB) {
         b.seekId = a.id; b.seekUntil = gameMinutes + 3 * 60;
       }
     }
+    rememberSharedMoment(a, b, kind, lineA || kind);
   } finally { inTalkImpact = false; }
 }
 // Drama cools and heals over time; gossip lands; apologies happen
@@ -3018,7 +3077,7 @@ function advanceTime(minutes) {
   for (const npc of npcs) {
     if (npc.dead || npcAge(npc) < 4 || npc.metEveryone ||
         gameMinutes < (npc.introCooldownUntil || 0)) continue;
-    const canIntroduce = ["idle", "wandering"].includes(npc.state) &&
+    const canIntroduce = npc.state === "idle" &&
       npc.hunger > 7 && npc.water > 7 && npc.warmth > 6 &&
       npc.health > 5 && npc.energy > 4 && npc.bodyHealth > 3 &&
       !npc.flu && !npc.crying;
@@ -3065,17 +3124,11 @@ function advanceTime(minutes) {
       const a = npcs[i], b = npcs[j];
       if (a.dead || b.dead || a.talkCooldown > 0 || b.talkCooldown > 0) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
-      // Social time is optional. Never let a nearby person pull an NPC
-      // away from survival, recovery, exploration or an active task.
-      // People can talk while working if they naturally meet.
-      // Conversation happens in place: it must never replace a job,
-      // redirect travel, or pull someone away from an urgent need.
-      const socialStates = ["idle", "wandering", "takingBreak",
-        "toInspect", "inspecting", "toSeed", "toPlant", "planting",
-        "toHarvest", "harvesting", "toMushroom", "foraging",
-        "toTree", "chopping", "toRock", "mining", "toBuild",
-        "building", "toBuildFire", "buildingFire", "crafting",
-        "resting", "warming", "toCleanPoop", "cleaningPoop"];
+      // Social time is optional. Only idle, resting, warming or taking
+      // a break can open a conversation. Exploration, inspection, travel,
+      // gathering and construction always keep priority over socializing.
+      // Conversation happens in place and never redirects an active task.
+      const socialStates = ["idle", "takingBreak", "resting", "warming"];
       const safeToSocialize = npc => socialStates.includes(npc.state) &&
         npc.hunger > 4 && npc.water > 4 && npc.warmth > 4 &&
         npc.health > 4 && npc.energy > 1 && npc.bodyHealth > 2 &&
@@ -3401,6 +3454,7 @@ function advanceTime(minutes) {
       }
       if (relAB >= 8) remember(a, `${b.name} is a close friend`);
       if (relAB <= 2) remember(a, `I can't stand ${b.name}`);
+      trackRelationshipMilestones(a, b);
       // Relationships play out like real life: fighting when they
       // hate each other, playing and working together when close,
       // partnership and family when love grows.
@@ -3487,12 +3541,13 @@ function advanceTime(minutes) {
       // a longer break before talking to anyone again.
       // Long gaps between conversations keep socializing from becoming
       // the default activity. Chatty traits still shorten the interval.
-      // Conversation cadence: roughly every 2-4 game hours,
-      // adjusted by chatty/annoying traits, so communication remains
-      // visible without turning the whole day into constant chatter.
-      a.talkCooldown = (a.language < 20 ? 150 : 240) * (11 - (a.chatty ?? 5)) / 5 *
+      // Conversation cadence is deliberately relaxed: normally several
+      // hours between exchanges. Chatty personalities shorten the gap,
+      // but never make conversation the default activity.
+      const baseTalkGap = 360;
+      a.talkCooldown = (a.language < 20 ? 210 : baseTalkGap) * (11 - (a.chatty ?? 5)) / 5 *
         (a.annoying >= 8 ? 0.7 : 1) * (b.annoying >= 8 ? 1.25 : 1);
-      b.talkCooldown = (b.language < 20 ? 150 : 240) * (11 - (b.chatty ?? 5)) / 5 *
+      b.talkCooldown = (b.language < 20 ? 210 : baseTalkGap) * (11 - (b.chatty ?? 5)) / 5 *
         (b.annoying >= 8 ? 0.7 : 1) * (a.annoying >= 8 ? 1.25 : 1);
     }
   }
@@ -6422,7 +6477,7 @@ function drawMemoriesPanel(w, h) {
   }
   for (const r of rels) {
     ctx.fillStyle = "#cccccc";
-    ctx.fillText(`${r.full} (${r.family ? "family" : "friend"})`, x + 16, ly);
+    ctx.fillText(`${r.full} (${r.family ? "family" : (r.stage || relationshipStage(r.value, 0))})`, x + 16, ly);
     // Relationship bar 1-10
     ctx.fillStyle = "rgba(255,255,255,0.18)";
     ctx.fillRect(x + 130, ly + 1, 110, 10);
