@@ -215,7 +215,7 @@ function rememberSharedMoment(a, b, kind, detail) {
       kind, detail: String(detail || kind).slice(0, 120) };
     mem.sharedMoments.push(event);
     if (mem.sharedMoments.length > 12) mem.sharedMoments.shift();
-    if (gameMinutes - (mem.lastSharedMemoryAt || -Infinity) >= 360) {
+    if (gameMinutes - (mem.lastSharedMemoryAt ?? -Infinity) >= 360) {
       remember(me, `With ${other.name}: ${event.detail}`);
       mem.lastSharedMemoryAt = gameMinutes;
     }
