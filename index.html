@@ -8,7 +8,7 @@ for(let i=0;i<160;i++)trees.push({x:Math.random()*2000-1000,y:Math.random()*2000
 for(let i=0;i<40;i++)rocks.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-const npcs=[];
+const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25}];
 let drag=null;
 cv.addEventListener('pointerdown',e=>drag={x:e.clientX,y:e.clientY});
 cv.addEventListener('pointermove',e=>{if(drag){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY}}});
@@ -26,7 +26,7 @@ function draw(){
  for(const r of rocks){ctx.fillStyle='#8a8d91';ctx.beginPath();ctx.ellipse(r.x,r.y,14,10,0,0,7);ctx.fill()}
  for(const m of mush){ctx.fillStyle='#e8dcc0';ctx.fillRect(m.x-2,m.y,4,8);ctx.fillStyle='#d33';ctx.beginPath();ctx.arc(m.x,m.y,8,Math.PI,0);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(m.x-4,m.y-5,3,3);ctx.fillRect(m.x+2,m.y-3,3,3)}
  for(const t of trees){ctx.fillStyle='#6b4a2b';ctx.fillRect(t.x-3,t.y,6,16);ctx.fillStyle='#1e6b2e';ctx.beginPath();ctx.arc(t.x,t.y-12,20,0,7);ctx.arc(t.x-14,t.y-2,14,0,7);ctx.arc(t.x+14,t.y-2,14,0,7);ctx.fill()}
- for(const n of npcs){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,12,0,7);ctx.fill()}
+ for(const n of npcs){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+4)}
  ctx.restore();
  requestAnimationFrame(draw);
 }
