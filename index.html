@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=38;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=39;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -50,7 +50,7 @@ function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Mat
  if(o&&Math.hypot(o.x-n.x,o.y-n.y)<70&&Math.abs(Math.atan2(o.y-n.y,o.x-n.x)-n.face)<0.6&&!n._met){n._met=true;o._met=true;n.state='talking';o.state='talking';n._talkUntil=Date.now()+60000;o._talkUntil=Date.now()+60000;n.tx=o.x+30;n.ty=o.y;o.tx=n.x-30;o.ty=n.y;n.relationships[o.name]=5;n.memories.push({t:'Met '+o.name,at:Math.floor(gameMinutes)});o.memories.push({t:'Met '+n.name,at:Math.floor(gameMinutes)});n.bubbles.push({t:"Hi, I'm "+n.name,at:Date.now()});o.bubbles.push({t:"Hello "+n.name+", I'm "+o.name,at:Date.now()+2500});n.conversations.push(n.name+": Hi, I'm "+n.name);n.conversations.push(o.name+": Hello "+n.name);o.conversations.push(...n.conversations.slice(-2))}
  n.bubbles=n.bubbles.filter(b=>Date.now()-b.at<6000);
  if(n===npcs[0]&&n.state==='talking'&&(!n._nextLine||Date.now()>n._nextLine)){n._nextLine=Date.now()+14000;const o2=npcs.find(m=>m!==n);
-  const topic=n.food<6?'food':n.water<6?'water':n.lonely>5?'company':n.discoveries.length?'discovery':'explore';
+  const topic=n.conversations.length<4?'explore':n.food<6?'food':n.water<6?'water':n.lonely>8?'company':n.discoveries.length?'discovery':'explore';
   const V={food:["I'm getting hungry, seen any food?","My stomach's empty, any berries around?","Could eat. What have you found?"],water:["I could use some water.","Thirsty. River's that way, right?","Need a drink soon."],company:["It is good to have some company out here.","I am glad we ran into each other, honestly.","It is nice not being alone out here, you know?"],discovery:["I found "+n.discoveries[0]+" earlier.","Learned something new today."],explore:["Want to explore together?","Shall we check the forest?","Curious what's past those trees."]};
   const opts=V[topic]||V.explore;const t=opts[Math.floor(Math.random()*opts.length)];n.language=Math.min(100,n.language+1);
   const speaker=n;speaker.bubbles.push({t,at:Date.now()});npcs.forEach(m=>m.conversations.push(speaker.name+": "+t));
