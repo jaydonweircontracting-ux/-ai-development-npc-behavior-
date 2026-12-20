@@ -23,7 +23,7 @@ cv.addEventListener('wheel',e=>{cam.tz=Math.max(0.3,Math.min(3,cam.tz*(e.deltaY<
 function draw(){
  const d=Math.min(devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);
  ctx.fillStyle='#2e9e44';ctx.fillRect(0,0,W,H);
- ctx.save();ctx.translate(W/2+cam.x,H/2+cam.y);cam.z+=(cam.tz-cam.z)*0.18;ctx.scale(cam.z,cam.z);
+ ctx.save();cam.z+=(cam.tz-cam.z)*0.18;ctx.translate(W/2,H/2);ctx.scale(cam.z,cam.z);ctx.translate(cam.x/cam.z,cam.y/cam.z);
  // river
  ctx.fillStyle='#3a7bd5';ctx.beginPath();ctx.moveTo(-1200,180);
  for(let x=-1200;x<=1200;x+=100)ctx.lineTo(x,180+Math.sin(x/200)*30);
