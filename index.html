@@ -78,6 +78,15 @@ function rollTrait10() {
 function clampBar(v) { return Math.max(1, Math.min(10, v)); }
 // Old saves / spawned NPCs missing the new fields get a fresh
 // roll instead of crashing or showing NaN.
+function ensureMind(npc) {
+  npc.mind = npc.mind || { working:[], opinions:{}, beliefs:{}, goals:[], mood:{curiosity:5,anxiety:0,pride:0,grief:0,affection:0} };
+  return npc.mind;
+}
+function mindObserve(npc, text, emotion, personId) {
+  const m = ensureMind(npc);
+  m.working.push({at:gameMinutes, text, emotion:emotion||0, personId:personId||null, source:"experienced"});
+  if (m.working.length>12) m.working.shift();
+}
 function ensureTraits(npc) {
   if (npc._traitsOk) {
     npc.evil = clampBar(npc.evil); npc.annoying = clampBar(npc.annoying);
@@ -5528,6 +5537,20 @@ function updateNpc(npc, dt, w, h) {
         ((npc.chatty ?? 5) / 5) * ((npc.anger ?? 1) >= 8 ? 0.3 : 1);
     }
   } else if (npc.state === "conversing") {
+    ensureMind(npc);
+    if (!npc._talkAt || gameMinutes >= npc._talkAt) {
+      npc._talkAt = gameMinutes + 4;
+      const other = npc.approachTarget;
+      if (other && !other.dead) {
+        const rel = (npc.relationships[other.id]||{}).value || 5;
+        const lines = conversationLines(npc, other, rel);
+        if (lines) { think(npc, lines[0], true); setTimeout(()=>think(other, lines[1], true), 2500);
+          mindObserve(npc, other.name+": "+lines[1], npc.feeling-5, other.id);
+          mindObserve(other, npc.name+": "+lines[0], other.feeling-5, npc.id);
+          if (lines[2]==="discovery"||lines[2]==="plan") npc.mind.opinions[other.id]=(npc.mind.opinions[other.id]||0)+0.2;
+        }
+      }
+    }
     if (gameMinutes >= (npc.converseUntil || 0)) npc.state = "idle";
   } else if (npc.state === "returning") {
     if (moveToward(npc, npc.homeX, npc.homeY, dt, w, h)) {
