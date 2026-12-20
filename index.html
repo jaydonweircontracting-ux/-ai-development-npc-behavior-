@@ -13,9 +13,13 @@ let drag=null;
 cv.addEventListener('pointerdown',e=>drag={x:e.clientX,y:e.clientY});
 cv.addEventListener('pointermove',e=>{if(drag){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY}}});
 cv.addEventListener('pointerup',()=>drag=null);
+let pinch=0;
+cv.addEventListener('touchmove',e=>{if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(pinch)cam.z=Math.max(0.3,Math.min(3,cam.z*d/pinch));pinch=d;e.preventDefault()}},{passive:false});
+cv.addEventListener('touchend',()=>pinch=0);
+cv.addEventListener('wheel',e=>{cam.z=Math.max(0.3,Math.min(3,cam.z*(e.deltaY<0?1.1:0.9)))});
 function draw(){
  ctx.fillStyle='#2e9e44';ctx.fillRect(0,0,W,H);
- ctx.save();ctx.translate(W/2+cam.x,H/2+cam.y);
+ ctx.save();ctx.translate(W/2+cam.x,H/2+cam.y);ctx.scale(cam.z,cam.z);
  // river
  ctx.fillStyle='#3a7bd5';ctx.beginPath();ctx.moveTo(-1200,180);
  for(let x=-1200;x<=1200;x+=100)ctx.lineTo(x,180+Math.sin(x/200)*30);
@@ -28,6 +32,9 @@ function draw(){
  for(const t of trees){ctx.fillStyle='#6b4a2b';ctx.fillRect(t.x-3,t.y,6,16);ctx.fillStyle='#1e6b2e';ctx.beginPath();ctx.arc(t.x,t.y-12,20,0,7);ctx.arc(t.x-14,t.y-2,14,0,7);ctx.arc(t.x+14,t.y-2,14,0,7);ctx.fill()}
  for(const n of npcs){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+4)}
  ctx.restore();
+ ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190,10,180,34);
+ ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.textAlign='center';
+ ctx.fillText('June 1, Year 0001 BC  8:00 AM',W-100,32);
  requestAnimationFrame(draw);
 }
 draw();
