@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=7;let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=8;let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -8,7 +8,7 @@ for(let i=0;i<160;i++)trees.push({x:Math.random()*2000-1000,y:Math.random()*2000
 for(let i=0;i<40;i++)rocks.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25,hp:10,maxHp:10,food:10,water:10,energy:10},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25,hp:10,maxHp:10,food:10,water:10,energy:10}];
+const poops=[];const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25,hp:10,maxHp:10,food:10,water:10,energy:10},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25,hp:10,maxHp:10,food:10,water:10,energy:10}];
 const R=()=>1+Math.floor(Math.random()*10);
 for(const n of npcs)Object.assign(n,{warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},state:'idle',tx:n.x,ty:n.y,bubbles:[]});
 let drag=null,selected=null,tapStart=null;const pointers=new Map();let pinchD=0;
@@ -29,8 +29,10 @@ const endP=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinchD=0};
 cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
 cv.addEventListener('wheel',e=>{cam.tz=Math.max(0.3,Math.min(3,cam.tz*(e.deltaY<0?1.1:0.9)))});
 function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Math.max(0,n.water-0.0015);n.energy=Math.max(0,n.energy-0.001);n.bathroom=Math.min(10,n.bathroom+0.001);n.hygiene=Math.max(0,n.hygiene-0.0005);
+ if(n.bathroom>=7&&n.state!=='bathroom'){n.state='bathroom';n._bt=Date.now()}
+ if(n.state==='bathroom'){if(Date.now()-n._bt>3000){poops.push({x:n.x+14,y:n.y+10});n.bathroom=0;n.state='wandering';n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600} }
  const dx=n.tx-n.x,dy=n.ty-n.y,d=Math.hypot(dx,dy);
- if(d<5){n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600;n.state='wandering'}else{n.x+=dx/d*0.6;n.y+=dy/d*0.6}
+ if(d<5){n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600;n.state='wandering'}else if(n.state!=='bathroom'){n.x+=dx/d*0.6;n.y+=dy/d*0.6}
  const o=npcs.find(m=>m!==n);
  if(o&&Math.hypot(o.x-n.x,o.y-n.y)<60&&!n._met){n._met=true;n.relationships[o.name]=5;n.memories.push('Met '+o.name);n.bubbles.push({t:"Hi, I'm "+n.name,at:Date.now()});o.bubbles.push({t:"Hello "+n.name+", I'm "+o.name,at:Date.now()+2500})}
  n.bubbles=n.bubbles.filter(b=>Date.now()-b.at<6000);
@@ -49,7 +51,8 @@ function draw(){gameMinutes+=1/60;tick();
  for(const r of rocks){ctx.fillStyle='#8a8d91';ctx.beginPath();ctx.ellipse(r.x,r.y,14,10,0,0,7);ctx.fill()}
  for(const m of mush){ctx.fillStyle='#e8dcc0';ctx.fillRect(m.x-2,m.y,4,8);ctx.fillStyle='#d33';ctx.beginPath();ctx.arc(m.x,m.y,8,Math.PI,0);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(m.x-4,m.y-5,3,3);ctx.fillRect(m.x+2,m.y-3,3,3)}
  for(const t of trees){ctx.fillStyle='#6b4a2b';ctx.fillRect(t.x-3,t.y,6,16);ctx.fillStyle='#1e6b2e';ctx.beginPath();ctx.arc(t.x,t.y-12,20,0,7);ctx.arc(t.x-14,t.y-2,14,0,7);ctx.arc(t.x+14,t.y-2,14,0,7);ctx.fill()}
- for(const n of npcs){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+4);
+ for(const p of poops){ctx.fillStyle='#6b4a2b';ctx.beginPath();ctx.arc(p.x,p.y,6,0,7);ctx.arc(p.x,p.y-6,4,0,7);ctx.fill()}
+ for(const n of npcs){const sq=n.state==='bathroom'?Math.sin(Date.now()/150)*2+4:0;ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y+sq,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+sq+4);
   n.bubbles.forEach((b,i)=>{if(Date.now()<b.at)return;ctx.font='12px sans-serif';const w=ctx.measureText(b.t).width+16;ctx.globalAlpha=Math.max(0.2,1-(Date.now()-b.at)/6000);ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(n.x-w/2,n.y-70-i*26,w,22,8);ctx.fill();ctx.fillStyle='#222';ctx.fillText(b.t,n.x,n.y-55-i*26);ctx.globalAlpha=1})}
  ctx.restore();
  const hr=(gameMinutes/60)%24;const dark=hr<5||hr>20?0.55:hr<7||hr>18?0.3:0;
