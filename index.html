@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=14;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=15;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -10,7 +10,7 @@ for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 const poops=[],berries=[];for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000,amt:16});const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25,hp:10,maxHp:10,food:10,water:10,energy:10},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25,hp:10,maxHp:10,food:10,water:10,energy:10}];
 const R=()=>1+Math.floor(Math.random()*10);
-for(const n of npcs)Object.assign(n,{warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},state:'idle',tx:n.x,ty:n.y,bubbles:[]});
+for(const n of npcs)Object.assign(n,{warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},conversations:[],state:'idle',tx:n.x,ty:n.y,bubbles:[]});
 let drag=null,selected=null,tapStart=null;const pointers=new Map();let pinchD=0;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(selected&&drag&&e.clientX<310){uiScroll=Math.max(0,uiScroll-(e.clientY-drag.y));drag={x:e.clientX,y:e.clientY};return}if(drag&&pointers.size<2){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY}}});
@@ -46,7 +46,7 @@ function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Mat
  if(d<5){n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600;n.state='wandering'}else if(n.state!=='bathroom'&&n.state!=='sleeping'){n.x+=dx/d*0.6;n.y+=dy/d*0.6;const ry=180+Math.sin(n.x/200)*30;if(n.y>ry&&n.y<ry+60)n.y=ry-2}
  n.lonely=Math.min(10,n.lonely+0.001);if(n.lonely>6&&n.sociability>3){const o2=npcs.find(m=>m!==n);if(o2){n.tx=o2.x;n.ty=o2.y}}
  const urgent=n.food<4||n.water<4||n.bathroom>=7||n.energy<2||n.hp<5;const o=urgent?null:npcs.find(m=>m!==n);
- if(o&&Math.hypot(o.x-n.x,o.y-n.y)<60&&!n._met){n._met=true;n.relationships[o.name]=5;n.memories.push({t:'Met '+o.name,at:Math.floor(gameMinutes)});o.memories.push({t:'Met '+n.name,at:Math.floor(gameMinutes)});n.bubbles.push({t:"Hi, I'm "+n.name,at:Date.now()});o.bubbles.push({t:"Hello "+n.name+", I'm "+o.name,at:Date.now()+2500})}
+ if(o&&Math.hypot(o.x-n.x,o.y-n.y)<60&&!n._met){n._met=true;n.relationships[o.name]=5;n.memories.push({t:'Met '+o.name,at:Math.floor(gameMinutes)});o.memories.push({t:'Met '+n.name,at:Math.floor(gameMinutes)});n.bubbles.push({t:"Hi, I'm "+n.name,at:Date.now()});o.bubbles.push({t:"Hello "+n.name+", I'm "+o.name,at:Date.now()+2500});n.conversations.push(n.name+": Hi, I'm "+n.name);n.conversations.push(o.name+": Hello "+n.name);o.conversations.push(...n.conversations.slice(-2))}
  n.bubbles=n.bubbles.filter(b=>Date.now()-b.at<6000);
 }}
 function draw(){gameMinutes+=1/60;tick();
@@ -96,6 +96,7 @@ function draw(){gameMinutes+=1/60;tick();
   line('Lust '+n.lust+'  Pride '+n.pride+'  Gluttony '+n.gluttony+'  Sloth '+n.sloth);
   ['stats','memory','relations','discoveries'].forEach((t,i)=>{ctx.fillStyle=uiTab===t?'#f1c40f':'#555';ctx.fillRect(20+i*72,y,68,24);ctx.fillStyle=uiTab===t?'#000':'#fff';ctx.textAlign='center';ctx.fillText(t,54+i*72,y+16);ctx.textAlign='left'});y+=36;
   if(uiTab==='memory')n.memories.slice(-10).forEach(m=>line(typeof m==='string'?m:m.t));
+  else if(uiTab==='memory')n.conversations.slice(-8).forEach(c=>line(c));
   else if(uiTab==='relations')Object.entries(n.relationships).forEach(([k,v])=>line(k+': '+v+' '+(v>=8?'Partner':v>=6?'Friend':v>=4?'Acquaintance':'Stranger')));
   else if(uiTab==='discoveries'){line('Can create: '+(n.discoveries.join(', ')||'nothing yet'));line('Known: food, water, shelter ideas grow with memory')}
   line('WORLD');line('State '+n.state+'  Memories '+n.memories.length+'  Discoveries '+n.discoveries.length);
