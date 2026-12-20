@@ -5515,7 +5515,7 @@ function updateNpc(npc, dt, w, h) {
       npc.approachTarget = null;
       npc.approachTimer = 0;
       npc.state = "idle";
-    } else if (moveToward(npc, npc.approachTarget.x, npc.approachTarget.y, dt, w, h)) {
+    } else if (Math.hypot(npc.approachTarget.x-npc.x,npc.approachTarget.y-npc.y) < 0.06 || moveToward(npc, npc.approachTarget.x, npc.approachTarget.y, dt, w, h)) {
       npc.approachTimer = 0;
       // Stay and converse: real interaction, not run up/run away.
       // Duration from chat/anger/fear bars, completely random.
