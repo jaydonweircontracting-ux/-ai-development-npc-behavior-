@@ -6393,11 +6393,14 @@ function draw() {
     // Thought bubble above the label: yellow internal thoughts
     // are private — other NPCs cannot see or react to them.
     // Only white conversation bubbles are heard.
-    if (npc.thought && performance.now() < (npc.thoughtRealUntil || 0) && !npc.dead) {
+    npc.bubbleStack = (npc.bubbleStack||[]).filter(b=>performance.now()-b.at<6000);
+    for (let bi=0; bi<npc.bubbleStack.length; bi++) {
+      const bub = npc.bubbleStack[bi]; npc.thought = bub.text; npc.thoughtConversation = bub.conv;
+      ctx.globalAlpha = Math.max(0.25, 1-(performance.now()-bub.at)/6000);
       ctx.font = "13px system-ui, sans-serif";
       const tw = ctx.measureText(npc.thought).width + 18;
-      const bx = x - tw / 2;   // text travels with NPC off screen
-      const by = y - npc.radius - 52 - ((npc.bubbleStack||[]).length-1)*28;
+      const bx = x - tw / 2;
+      const by = y - npc.radius - 52 - (npc.bubbleStack.length-1-bi)*28;
       const learning = npc.thought.startsWith("💡");
       const yelling = npc.thought.includes("!!");
       ctx.fillStyle = yelling ? "rgba(200,0,0,0.95)" : learning ? "rgba(30,160,60,0.95)" :
@@ -6415,6 +6418,7 @@ function draw() {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(npc.thought, bx + tw / 2, by + 13);
+      ctx.globalAlpha = 1;
     }
   }
 
