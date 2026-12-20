@@ -6166,26 +6166,10 @@ function think(npc, text, conversation = false) {
     text = baby.filter(t => t !== npc.lastBabyLine)[Math.floor(Math.random() * (baby.length - 1))] || baby[0];
     npc.lastBabyLine = text;
   }
-  if (!conversation && npcAge(npc) >= 4 && (npc.language || 0) < 20 &&
-      !text.startsWith("💡")) {
-    // Yellow monologue is gibberish until they learn to talk.
-    const grunt = ["Hmm... ?", "Bonga... ?", "Wata... ?", "Brr... ?", "Mmm...", "Ah...", "Eh?"];
-    text = grunt.filter(t => t !== npc.lastGrunt)[Math.floor(Math.random() * (grunt.length - 1))] || grunt[0];
-    npc.lastGrunt = text;
-  }
   if (conversation && npcAge(npc) >= 4) {
     // Language is learned, not automatic: caveman grunts first,
     // then simple words, then fluent speech.
-    if (npc.language < 20) {
-      // Caveman words mean things: unga = come here, bonga = food,
-      // wata = water, oonga = danger, boonga = good/friend.
-      const lower = text.toLowerCase();
-      text = lower.includes("food") || lower.includes("hungry") || lower.includes("eat") ? "Bonga! 🍖"
-        : lower.includes("water") || lower.includes("drink") || lower.includes("thirsty") ? "Wata! 💧"
-        : lower.includes("come") || lower.includes("here") || lower.includes("together") ? "Unga! 👋"
-        : lower.includes("danger") || lower.includes("scared") || lower.includes("back off") ? "Oonga!! ⚠️"
-        : lower.includes("love") || lower.includes("friend") || lower.includes("good") ? "Boonga ❤️"
-        : ["Oonga boonga!", "Unga?", "Hrmph", "Ooh ooh!"][Math.floor(Math.random() * 4)];
+    if (false) {
     } else if (npc.language < 35) {
       // Broken English forming on its own: dropped articles,
       // simple words, meaning clear. "Me go river. Get water."
