@@ -6566,6 +6566,13 @@ function drawMemoriesPanel(w, h) {
   }
 }
 
+function separateNpcs() {
+  for (let i=0;i<npcs.length;i++) for (let j=i+1;j<npcs.length;j++) {
+    const a=npcs[i], b=npcs[j]; if (a.dead||b.dead) continue;
+    const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy);
+    if (d>0 && d<0.04) { const push=(0.04-d)/2; a.x-=dx/d*push; a.y-=dy/d*push; b.x+=dx/d*push; b.y+=dy/d*push; }
+  }
+}
 function tick(now) {
   const dt = Math.min(0.1, (now - lastTick) / 1000);
   lastTick = now;
@@ -6580,6 +6587,7 @@ function tick(now) {
     }
     simMinutes -= step;
   }
+  separateNpcs();
   draw();
   requestAnimationFrame(tick);
 }
