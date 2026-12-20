@@ -2691,7 +2691,9 @@ function advanceTime(minutes) {
       if (partner0) partner0.feeling = Math.min(10, partner0.feeling + 1);
       // Stop together 1 hour, appropriate dialogue.
       npc.state = "conversing";
-      think(npc, "Hello! I am " + npc.name, true);
+      ensureTraits(npc);
+      const intro = npc.evil>=8 ? "What do you want?" : npc.personality<=3 ? "Oh, hello. Sorry, wasn't expecting anyone." : npc.chatty>=8 ? "Hey! I'm "+npc.name+". What's your name?" : npc.curiosity>=8 ? "Hey, haven't seen you before. I'm "+npc.name : "Hi, I'm "+npc.name+". What brings you out here?";
+      think(npc, intro, true);
       if (npc.approachTarget) setTimeout(()=>think(npc.approachTarget, "Hello! I am " + npc.approachTarget.name, true), 2000); npc.converseUntil = gameMinutes + 60;
       if (partner0) { partner0.state = "conversing"; partner0.converseUntil = gameMinutes + 60; }
       think(npc, "❤️ Come here...", true);
@@ -5531,7 +5533,9 @@ function updateNpc(npc, dt, w, h) {
       // Stay and converse: real interaction, not run up/run away.
       // Duration from chat/anger/fear bars, completely random.
       npc.state = "conversing";
-      think(npc, "Hello! I am " + npc.name, true);
+      ensureTraits(npc);
+      const intro = npc.evil>=8 ? "What do you want?" : npc.personality<=3 ? "Oh, hello. Sorry, wasn't expecting anyone." : npc.chatty>=8 ? "Hey! I'm "+npc.name+". What's your name?" : npc.curiosity>=8 ? "Hey, haven't seen you before. I'm "+npc.name : "Hi, I'm "+npc.name+". What brings you out here?";
+      think(npc, intro, true);
       if (npc.approachTarget) setTimeout(()=>think(npc.approachTarget, "Hello! I am " + npc.approachTarget.name, true), 2000);
       npc.converseUntil = gameMinutes + 10 + Math.random() * 30 *
         ((npc.chatty ?? 5) / 5) * ((npc.anger ?? 1) >= 8 ? 0.3 : 1);
