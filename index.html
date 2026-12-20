@@ -1355,7 +1355,7 @@ function makeNpc(id, x, y, ageYears, gender) {
 
 // Every run different: random ages, positions, traits, world seed.
 const runSeed = Math.floor(Math.random() * 100000);
-const npcs = [];
+const npcs = [makeNpc(1, 0.5, 0.9, 25, "Male")];
 if(npcs[2]) npcs[2].color = "#ff5fa2";
 // Kids belong to couples: man+female parents for each child.
 //npcs[0].partnerId = 3; npcs[2].partnerId = 1;
