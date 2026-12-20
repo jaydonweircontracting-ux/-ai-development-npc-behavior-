@@ -3086,7 +3086,7 @@ function advanceTime(minutes) {
     if (npc.dead || npcAge(npc) < 4 || npc.metEveryone ||
         gameMinutes < (npc.introCooldownUntil || 0)) continue;
     const canIntroduce = ["idle", "wandering"].includes(npc.state) &&
-      npc.hunger > 7 && npc.water > 7 && npc.warmth > 6 &&
+      npc.hunger > 3 && npc.water > 3 && npc.warmth > 3 &&
       npc.health > 5 && npc.energy > 4 && npc.bodyHealth > 3 &&
       !npc.flu && !npc.crying;
     if (!canIntroduce) continue;
