@@ -8,11 +8,16 @@ for(let i=0;i<160;i++)trees.push({x:Math.random()*2000-1000,y:Math.random()*2000
 for(let i=0;i<40;i++)rocks.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25}];
-let drag=null;const pointers=new Map();let pinchD=0;
-cv.addEventListener('pointerdown',e=>drag={x:e.clientX,y:e.clientY});
+const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25,hp:10,maxHp:10},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25,hp:10,maxHp:10}];
+let drag=null,selected=null,tapStart=null;const pointers=new Map();let pinchD=0;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(drag&&pointers.size<2){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY}}});
-cv.addEventListener('pointerup',()=>drag=null);
+cv.addEventListener('pointerup',e=>{drag=null;
+ if(tapStart&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<10){
+  if(selected&&e.clientX<300&&e.clientY>60&&e.clientY<100&&e.clientX>240){selected=null;return}
+  const wx=(e.clientX-W/2)/cam.z-cam.x/cam.z, wy=(e.clientY-H/2)/cam.z-cam.y/cam.z;
+  selected=npcs.find(n=>Math.hypot(n.x-wx,n.y-wy)<30)||selected;
+ } tapStart=null});
 cv.addEventListener('pointerdown',e=>pointers.set(e.pointerId,{x:e.clientX,y:e.clientY}));
 cv.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(pointers.size===2){const p=[...pointers.values()];const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
@@ -39,6 +44,11 @@ function draw(){
  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190,10,180,34);
  ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.textAlign='center';
  ctx.fillText('June 1, Year 0001 BC  8:00 AM',W-100,32);
+ if(selected){ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(10,60,290,90);
+  ctx.fillStyle='#fff';ctx.font='bold 16px sans-serif';ctx.textAlign='left';
+  ctx.fillText(selected.name+'  Age '+selected.age,20,88);
+  ctx.fillText('HP '+selected.hp+'/'+selected.maxHp,20,116);
+  ctx.fillStyle='#c0392b';ctx.fillRect(240,70,50,30);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('✕',265,90);}
  requestAnimationFrame(draw);
 }
 draw();
