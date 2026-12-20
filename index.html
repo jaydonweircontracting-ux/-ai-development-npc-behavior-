@@ -6181,6 +6181,7 @@ function think(npc, text, conversation = false) {
   // Finish the sentence: conversation bubbles hold long enough
   // to read the whole line, never cut off mid-sentence.
   npc.thoughtRealUntil = now + (conversation ? 4500 : 3500);
+  npc.bubbleStack = npc.bubbleStack || [];
   // Babies don't think in fluent English: everything becomes
   // gibberish (except crying).
   if (npcAge(npc) < 4 && !text.includes("Waaah")) {
@@ -6214,7 +6215,7 @@ function think(npc, text, conversation = false) {
       npc.language = Math.min(npcAge(npc) < 4 ? 20 : npcAge(npc) < 8 ? 60 : 100, npc.language + 0.1);
     }
   }
-  npc.thought = text;
+  npc.thought = text; npc.bubbleStack = npc.bubbleStack||[]; npc.bubbleStack.push({text, conv:conversation, at:performance.now()}); if(npc.bubbleStack.length>4) npc.bubbleStack.shift();
   npc.thoughtUntil = gameMinutes + 3;
   npc.thoughtConversation = conversation;
 }
@@ -6396,7 +6397,7 @@ function draw() {
       ctx.font = "13px system-ui, sans-serif";
       const tw = ctx.measureText(npc.thought).width + 18;
       const bx = x - tw / 2;   // text travels with NPC off screen
-      const by = y - npc.radius - 52;
+      const by = y - npc.radius - 52 - ((npc.bubbleStack||[]).length-1)*28;
       const learning = npc.thought.startsWith("💡");
       const yelling = npc.thought.includes("!!");
       ctx.fillStyle = yelling ? "rgba(200,0,0,0.95)" : learning ? "rgba(30,160,60,0.95)" :
