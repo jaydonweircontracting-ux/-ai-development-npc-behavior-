@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=27;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=28;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -72,7 +72,7 @@ function draw(){gameMinutes+=1/60;tick();
  for(const t of trees){ctx.fillStyle='#6b4a2b';ctx.fillRect(t.x-3,t.y,6,16);ctx.fillStyle='#1e6b2e';ctx.beginPath();ctx.arc(t.x,t.y-12,20,0,7);ctx.arc(t.x-14,t.y-2,14,0,7);ctx.arc(t.x+14,t.y-2,14,0,7);ctx.fill()}
  for(const p of poops){ctx.fillStyle='#6b4a2b';ctx.beginPath();ctx.arc(p.x,p.y,6,0,7);ctx.arc(p.x,p.y-6,4,0,7);ctx.fill()}
  for(const n of npcs){const ang=n.face||0;ctx.fillStyle='rgba(255,235,120,0.35)';ctx.beginPath();ctx.moveTo(n.x,n.y);ctx.arc(n.x,n.y,70,ang-0.5,ang+0.5);ctx.closePath();ctx.fill();const sq=n.state==='bathroom'?Math.sin(Date.now()/150)*2+4:0;ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y+sq,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+sq+4);
-  n.bubbles.forEach((b,i)=>{if(Date.now()<b.at)return;ctx.font='12px sans-serif';const w=ctx.measureText(b.t).width+16;ctx.globalAlpha=Math.max(0.2,1-(Date.now()-b.at)/6000);ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(n.x-w/2,n.y-70-i*26,w,22,8);ctx.fill();ctx.fillStyle='#222';ctx.fillText(b.t,n.x,n.y-55-i*26);ctx.globalAlpha=1})}
+  n.bubbles.forEach((b,i)=>{if(Date.now()<b.at)return;ctx.font='12px sans-serif';const w=ctx.measureText(b.t).width+16;ctx.globalAlpha=Math.max(0.2,1-(Date.now()-b.at)/6000);ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(n.x-w/2,n.y-70-(n.bubbles.length-1-i)*26,w,22,8);ctx.fill();ctx.fillStyle='#222';ctx.fillText(b.t,n.x,n.y-55-(n.bubbles.length-1-i)*26);ctx.globalAlpha=1})}
  ctx.restore();
  const hr=(gameMinutes/60)%24;const dark=hr<5||hr>20?0.55:hr<7||hr>18?0.3:0;
  if(dark){ctx.fillStyle='rgba(10,10,60,'+dark+')';ctx.fillRect(0,0,W,H)}
