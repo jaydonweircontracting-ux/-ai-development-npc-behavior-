@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=5;let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=6;let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -9,6 +9,8 @@ for(let i=0;i<40;i++)rocks.push({x:Math.random()*2000-1000,y:Math.random()*2000-
 for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25,hp:10,maxHp:10,food:10,water:10,energy:10},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25,hp:10,maxHp:10,food:10,water:10,energy:10}];
+const R=()=>1+Math.floor(Math.random()*10);
+for(const n of npcs)Object.assign(n,{warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},state:'idle',tx:n.x,ty:n.y,bubbles:[]});
 let drag=null,selected=null,tapStart=null;const pointers=new Map();let pinchD=0;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(drag&&pointers.size<2){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY}}});
@@ -26,7 +28,14 @@ cv.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;point
 const endP=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinchD=0};
 cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
 cv.addEventListener('wheel',e=>{cam.tz=Math.max(0.3,Math.min(3,cam.tz*(e.deltaY<0?1.1:0.9)))});
-function draw(){gameMinutes+=1/60;
+function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Math.max(0,n.water-0.0015);n.energy=Math.max(0,n.energy-0.001);n.bathroom=Math.min(10,n.bathroom+0.001);n.hygiene=Math.max(0,n.hygiene-0.0005);
+ const dx=n.tx-n.x,dy=n.ty-n.y,d=Math.hypot(dx,dy);
+ if(d<5){n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600;n.state='wandering'}else{n.x+=dx/d*0.6;n.y+=dy/d*0.6}
+ const o=npcs.find(m=>m!==n);
+ if(o&&Math.hypot(o.x-n.x,o.y-n.y)<60&&!n._met){n._met=true;n.relationships[o.name]=5;n.memories.push('Met '+o.name);n.bubbles.push({t:"Hi, I'm "+n.name,at:Date.now()});o.bubbles.push({t:"Hello "+n.name+", I'm "+o.name,at:Date.now()+2500})}
+ n.bubbles=n.bubbles.filter(b=>Date.now()-b.at<6000);
+}}
+function draw(){gameMinutes+=1/60;tick();
  const d=Math.min(devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);
  ctx.fillStyle='#2e9e44';ctx.fillRect(0,0,W,H);
  ctx.save();cam.z+=(cam.tz-cam.z)*0.18;ctx.translate(W/2,H/2);ctx.scale(cam.z,cam.z);ctx.translate(cam.x/cam.z,cam.y/cam.z);
@@ -40,7 +49,8 @@ function draw(){gameMinutes+=1/60;
  for(const r of rocks){ctx.fillStyle='#8a8d91';ctx.beginPath();ctx.ellipse(r.x,r.y,14,10,0,0,7);ctx.fill()}
  for(const m of mush){ctx.fillStyle='#e8dcc0';ctx.fillRect(m.x-2,m.y,4,8);ctx.fillStyle='#d33';ctx.beginPath();ctx.arc(m.x,m.y,8,Math.PI,0);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(m.x-4,m.y-5,3,3);ctx.fillRect(m.x+2,m.y-3,3,3)}
  for(const t of trees){ctx.fillStyle='#6b4a2b';ctx.fillRect(t.x-3,t.y,6,16);ctx.fillStyle='#1e6b2e';ctx.beginPath();ctx.arc(t.x,t.y-12,20,0,7);ctx.arc(t.x-14,t.y-2,14,0,7);ctx.arc(t.x+14,t.y-2,14,0,7);ctx.fill()}
- for(const n of npcs){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+4)}
+ for(const n of npcs){ctx.fillStyle=n.color;ctx.beginPath();ctx.arc(n.x,n.y,12,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(n.age,n.x,n.y+4);
+  n.bubbles.forEach((b,i)=>{if(Date.now()<b.at)return;ctx.font='12px sans-serif';const w=ctx.measureText(b.t).width+16;ctx.globalAlpha=Math.max(0.2,1-(Date.now()-b.at)/6000);ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(n.x-w/2,n.y-70-i*26,w,22,8);ctx.fill();ctx.fillStyle='#222';ctx.fillText(b.t,n.x,n.y-55-i*26);ctx.globalAlpha=1})}
  ctx.restore();
  const hr=(gameMinutes/60)%24;const dark=hr<5||hr>20?0.55:hr<7||hr>18?0.3:0;
  if(dark){ctx.fillStyle='rgba(10,10,60,'+dark+')';ctx.fillRect(0,0,W,H)}
@@ -50,11 +60,13 @@ function draw(){gameMinutes+=1/60;
  ctx.fillText('June 1, Year 0001 BC  '+h12+':'+String(mm).padStart(2,'0')+' '+ap,W-100,32);
  ['+1h','+4h','+10h'].forEach((b,i)=>{ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190+i*62,48,56,28);ctx.fillStyle='#fff';ctx.fillText(b,W-162+i*62,67)});
  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(10,10,90,28);ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';ctx.textAlign='left';ctx.fillText('BUILD '+BUILD,18,29);
- if(selected){ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(10,60,290,115);
+ if(selected){ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(10,60,290,140);
   ctx.fillStyle='#fff';ctx.font='bold 16px sans-serif';ctx.textAlign='left';
   ctx.fillText(selected.name+'  Age '+selected.age,20,88);
   ctx.fillText('HP '+selected.hp+'/'+selected.maxHp,20,116);
-  ctx.fillText('Food '+selected.food+'/10   Water '+selected.water+'/10   Energy '+selected.energy+'/10',20,140);
+  ctx.font='13px sans-serif';
+  ctx.fillText('Food '+selected.food.toFixed(1)+' Water '+selected.water.toFixed(1)+' Energy '+selected.energy.toFixed(1),20,140);
+  ctx.fillText('Int '+selected.intelligence+' Pers '+selected.personality+' Mood '+selected.mood+' Evil '+selected.evil,20,162);
   ctx.fillStyle='#c0392b';ctx.fillRect(240,70,50,30);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('✕',265,90);}
  requestAnimationFrame(draw);
 }
