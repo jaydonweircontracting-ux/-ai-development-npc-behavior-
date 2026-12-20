@@ -5653,7 +5653,7 @@ function fieldBlockedCount(w, h) {
 // off the river, no trees/rocks/mushrooms on any square.
 function placeField() {
   const w = window.innerWidth, h = window.innerHeight;
-  const home = npcs[0];
+  const home = npcs[0] || {homeX:0.5,homeY:0.9};
   const halfW = (FIELD.cols * FIELD.pitch) / 2;
   const halfH = (FIELD.rows * FIELD.pitch) / 2;
   const candidates = [
