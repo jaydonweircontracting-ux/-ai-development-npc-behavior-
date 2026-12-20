@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=1;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=2;let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -13,6 +13,7 @@ let drag=null,selected=null,tapStart=null;const pointers=new Map();let pinchD=0;
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(drag&&pointers.size<2){cam.x+=e.clientX-drag.x;cam.y+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY}}});
 cv.addEventListener('pointerup',e=>{drag=null;
+ if(tapStart&&e.clientY>48&&e.clientY<76&&e.clientX>W-190){const i=Math.floor((e.clientX-(W-190))/62);gameMinutes+=[60,240,600][i]||0}
  if(tapStart&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<10){
   if(selected&&e.clientX<300&&e.clientY>60&&e.clientY<100&&e.clientX>240){selected=null;return}
   const wx=(e.clientX-W/2)/cam.z-cam.x/cam.z, wy=(e.clientY-H/2)/cam.z-cam.y/cam.z;
@@ -25,7 +26,7 @@ cv.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;point
 const endP=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinchD=0};
 cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
 cv.addEventListener('wheel',e=>{cam.tz=Math.max(0.3,Math.min(3,cam.tz*(e.deltaY<0?1.1:0.9)))});
-function draw(){
+function draw(){gameMinutes+=1/60;
  const d=Math.min(devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);
  ctx.fillStyle='#2e9e44';ctx.fillRect(0,0,W,H);
  ctx.save();cam.z+=(cam.tz-cam.z)*0.18;ctx.translate(W/2,H/2);ctx.scale(cam.z,cam.z);ctx.translate(cam.x/cam.z,cam.y/cam.z);
@@ -43,7 +44,9 @@ function draw(){
  ctx.restore();
  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190,10,180,34);
  ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.textAlign='center';
- ctx.fillText('June 1, Year 0001 BC  8:00 AM',W-100,32);
+ const hh=Math.floor(gameMinutes/60)%24,mm=Math.floor(gameMinutes%60),ap=hh>=12?'PM':'AM',h12=hh%12||12;
+ ctx.fillText('June 1, Year 0001 BC  '+h12+':'+String(mm).padStart(2,'0')+' '+ap,W-100,32);
+ ['+1h','+4h','+10h'].forEach((b,i)=>{ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190+i*62,48,56,28);ctx.fillStyle='#fff';ctx.fillText(b,W-162+i*62,67)});
  ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(10,10,90,28);ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';ctx.textAlign='left';ctx.fillText('BUILD '+BUILD,18,29);
  if(selected){ctx.fillStyle='rgba(0,0,0,0.75)';ctx.fillRect(10,60,290,90);
   ctx.fillStyle='#fff';ctx.font='bold 16px sans-serif';ctx.textAlign='left';
