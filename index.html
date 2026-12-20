@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=12;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=13;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -44,6 +44,7 @@ function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Mat
  if(n.state==='bathroom'){if(Date.now()-n._bt>3000){poops.push({x:n.x+14,y:n.y+10});n.bathroom=0;n.state='wandering';n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600} }
  const dx=n.tx-n.x,dy=n.ty-n.y,d=Math.hypot(dx,dy);
  if(d<5){n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600;n.state='wandering'}else if(n.state!=='bathroom'&&n.state!=='sleeping'){n.x+=dx/d*0.6;n.y+=dy/d*0.6;const ry=180+Math.sin(n.x/200)*30;if(n.y>ry&&n.y<ry+60)n.y=ry-2}
+ n.lonely=Math.min(10,n.lonely+0.001);if(n.lonely>6&&n.sociability>3){const o2=npcs.find(m=>m!==n);if(o2){n.tx=o2.x;n.ty=o2.y}}
  const urgent=n.food<4||n.water<4||n.bathroom>=7||n.energy<2||n.hp<5;const o=urgent?null:npcs.find(m=>m!==n);
  if(o&&Math.hypot(o.x-n.x,o.y-n.y)<60&&!n._met){n._met=true;n.relationships[o.name]=5;n.memories.push({t:'Met '+o.name,at:Math.floor(gameMinutes)});o.memories.push({t:'Met '+n.name,at:Math.floor(gameMinutes)});n.bubbles.push({t:"Hi, I'm "+n.name,at:Date.now()});o.bubbles.push({t:"Hello "+n.name+", I'm "+o.name,at:Date.now()+2500})}
  n.bubbles=n.bubbles.filter(b=>Date.now()-b.at<6000);
