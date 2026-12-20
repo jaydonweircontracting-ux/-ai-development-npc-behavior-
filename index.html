@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=29;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=30;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -53,7 +53,7 @@ function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Mat
   const topic=n.food<6?'food':n.water<6?'water':n.lonely>5?'company':n.discoveries.length?'discovery':'explore';
   const t=topic==='food'?"I'm getting hungry, seen any food?":topic==='water'?"I could use some water.":topic==='company'?"Good to have company out here.":topic==='discovery'?"I found "+n.discoveries[0]+" earlier.":"Want to explore together?";
   const speaker=n;speaker.bubbles.push({t,at:Date.now()});npcs.forEach(m=>m.conversations.push(speaker.name+": "+t));
-  const o3=npcs.find(m=>m!==n);if(o3)setTimeout(()=>{const r=o3.food<6?"Same, let's find berries.":"Sounds good, "+n.name+".";o3.bubbles.push({t:r,at:Date.now()});npcs.forEach(m=>m.conversations.push(o3.name+": "+r))},2500)}
+  const o3=npcs.find(m=>m!==n);if(o3)setTimeout(()=>{const last=o3.conversations[o3.conversations.length-1]||"";const r=last.includes("hungry")?"Berries nearby, "+n.name+".":last.includes("water")?"River is just south.":last.includes("company")?"Same here.":last.includes("found")?"Show me sometime.":"Sounds good, "+n.name+".";o3.memories.push({t:"Talked with "+n.name,at:Math.floor(gameMinutes)});o3.bubbles.push({t:r,at:Date.now()});npcs.forEach(m=>m.conversations.push(o3.name+": "+r))},2500)}
 }}
 function draw(){gameMinutes+=1/60;tick();
  const d=Math.min(devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);
