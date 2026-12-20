@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=35;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=36;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -8,7 +8,7 @@ for(let i=0;i<160;i++)trees.push({x:Math.random()*2000-1000,y:Math.random()*2000
 for(let i=0;i<40;i++)rocks.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-const poops=[],berries=[];for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000,amt:16});const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Male',age:25,hp:10,maxHp:10,food:10,water:10,energy:10},{x:40,y:0,color:'#ff5fa2',name:'Female',age:25,hp:10,maxHp:10,food:10,water:10,energy:10}];
+const poops=[],berries=[];for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000,amt:16});const npcs=[{x:-40,y:0,color:'#3a7bd5',name:'Thomas',age:25,hp:10,maxHp:10,food:10,water:10,energy:10},{x:40,y:0,color:'#ff5fa2',name:'Eliza',age:25,hp:10,maxHp:10,food:10,water:10,energy:10}];
 const R=()=>1+Math.floor(Math.random()*10);
 for(const n of npcs)Object.assign(n,{warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),dexterity:R(),constitution:R(),wisdom:R(),charisma:R(),luck:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},conversations:[],state:'idle',tx:n.x,ty:n.y,face:0,seen:{},bubbles:[]});
 let drag=null,selected=null,tapStart=null;const pointers=new Map();let pinchD=0;
