@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=30;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=31;let uiScroll=0;let uiTab='stats';let gameMinutes=480;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,cam={x:0,y:0,z:1,tz:1};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0)}addEventListener('resize',resize);resize();
 // World: trees, rocks, mushrooms, grass, river
@@ -18,7 +18,7 @@ cv.addEventListener('pointerup',e=>{drag=null;
  if(tapStart&&e.clientY>48&&e.clientY<76&&e.clientX>W-190){const i=Math.floor((e.clientX-(W-190))/62);gameMinutes+=[60,240,600][i]||0}
  if(tapStart&&Math.hypot(e.clientX-tapStart.x,e.clientY-tapStart.y)<10){
   if(selected&&e.clientX>260&&e.clientX<300&&e.clientY>70&&e.clientY<100){selected=null;return}
-  if(selected&&e.clientY>100&&e.clientY<145){const i=Math.floor((e.clientX-20)/58);uiTab=['stats','memory','relations','discoveries','chat'][i]||uiTab;return}
+  if(selected&&e.clientY>100&&e.clientY<145){const i=Math.floor((e.clientX-14)/49);uiTab=['stats','memory','relations','discoveries','chat','thoughts'][i]||uiTab;return}
   const wx=(e.clientX-W/2)/cam.z-cam.x/cam.z, wy=(e.clientY-H/2)/cam.z-cam.y/cam.z;
   selected=npcs.find(n=>Math.hypot(n.x-wx,n.y-wy)<30)||selected;
  } tapStart=null});
@@ -53,7 +53,7 @@ function tick(){for(const n of npcs){n.food=Math.max(0,n.food-0.001);n.water=Mat
   const topic=n.food<6?'food':n.water<6?'water':n.lonely>5?'company':n.discoveries.length?'discovery':'explore';
   const t=topic==='food'?"I'm getting hungry, seen any food?":topic==='water'?"I could use some water.":topic==='company'?"Good to have company out here.":topic==='discovery'?"I found "+n.discoveries[0]+" earlier.":"Want to explore together?";
   const speaker=n;speaker.bubbles.push({t,at:Date.now()});npcs.forEach(m=>m.conversations.push(speaker.name+": "+t));
-  const o3=npcs.find(m=>m!==n);if(o3)setTimeout(()=>{const last=o3.conversations[o3.conversations.length-1]||"";const r=last.includes("hungry")?"Berries nearby, "+n.name+".":last.includes("water")?"River is just south.":last.includes("company")?"Same here.":last.includes("found")?"Show me sometime.":"Sounds good, "+n.name+".";o3.memories.push({t:"Talked with "+n.name,at:Math.floor(gameMinutes)});o3.bubbles.push({t:r,at:Date.now()});npcs.forEach(m=>m.conversations.push(o3.name+": "+r))},2500)}
+  const o3=npcs.find(m=>m!==n);if(o3)setTimeout(()=>{const last=o3.conversations[o3.conversations.length-1]||"";const r=last.includes("hungry")?"Berries nearby, "+n.name+".":last.includes("water")?"River is just south.":last.includes("company")?"Same here.":last.includes("found")?"Show me sometime.":"Sounds good, "+n.name+".";if(!o3.memories.some(m=>m.t==='Talked with '+n.name))o3.memories.push({t:'Talked with '+n.name,at:Math.floor(gameMinutes)});o3.relationships[n.name]=Math.min(10,(o3.relationships[n.name]||5)+0.2);n.relationships[o3.name]=Math.min(10,(n.relationships[o3.name]||5)+0.2);o3.bubbles.push({t:r,at:Date.now()});npcs.forEach(m=>m.conversations.push(o3.name+": "+r))},2500)}
 }}
 function draw(){gameMinutes+=1/60;tick();
  const d=Math.min(devicePixelRatio||1,2);ctx.setTransform(d,0,0,d,0,0);
@@ -87,7 +87,7 @@ function draw(){gameMinutes+=1/60;tick();
   ctx.textAlign='left';let y=88;const line=t=>{ctx.fillText(t,20,y);y+=20};
   ctx.font='bold 16px sans-serif';line(n.name+'  Age '+n.age);
   ctx.font='13px sans-serif';
-  ['stats','memory','relations','discoveries','chat'].forEach((t,i)=>{ctx.fillStyle=uiTab===t?'#f1c40f':'#555';ctx.fillRect(20+i*58,y,54,24);ctx.fillStyle=uiTab===t?'#000':'#fff';ctx.textAlign='center';ctx.fillText(t,47+i*58,y+16);ctx.textAlign='left'});y+=36;
+  ['stats','memory','relations','discoveries','chat','thoughts'].forEach((t,i)=>{ctx.fillStyle=uiTab===t?'#f1c40f':'#555';ctx.fillRect(14+i*49,y,46,24);ctx.fillStyle=uiTab===t?'#000':'#fff';ctx.textAlign='center';ctx.fillText(t.slice(0,6),37+i*49,y+16);ctx.textAlign='left'});y+=36;
   if(uiTab==='stats'){line('NEEDS');line('HP '+n.hp+'/'+n.maxHp+'  Food '+n.food.toFixed(1)+'  Water '+n.water.toFixed(1));
   line('Energy '+n.energy.toFixed(1)+'  Warmth '+n.warmth+'  Bathroom '+n.bathroom.toFixed(1));
   line('Hygiene '+n.hygiene.toFixed(1)+'  Health '+n.health+'  Mood '+n.mood);
@@ -106,6 +106,7 @@ function draw(){gameMinutes+=1/60;tick();
   if(uiTab==='memory')n.conversations.slice(-8).forEach(c=>line(c));
   else if(uiTab==='relations')Object.entries(n.relationships).forEach(([k,v])=>line(k+': '+v+' '+(v>=8?'Partner':v>=6?'Friend':v>=4?'Acquaintance':'Stranger')));
   else if(uiTab==='chat')n.conversations.slice(-14).forEach(c=>line(c));
+  else if(uiTab==='thoughts'){line(n.food<4?"I'm hungry, need food.":n.water<4?"I'm thirsty, river.":n.lonely>6?"I want company.":"Exploring, staying alive.");line('State: '+n.state)}
   else if(uiTab==='discoveries'){line('Can create: '+(n.discoveries.join(', ')||'nothing yet'));line('Known: food, water, shelter ideas grow with memory')}
   if(uiTab==='stats'){line('WORLD');line('State '+n.state+'  Memories '+n.memories.length+'  Discoveries '+n.discoveries.length);
   line('Home '+(n.home||'none')+'  Job '+(n.job||'none'));}}
