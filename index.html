@@ -79,6 +79,18 @@ function clampBar(v) { return Math.max(1, Math.min(10, v)); }
 // Old saves / spawned NPCs missing the new fields get a fresh
 // roll instead of crashing or showing NaN.
 function ensureTraits(npc) {
+  if (npc._traitsOk) {
+    npc.evil = clampBar(npc.evil); npc.annoying = clampBar(npc.annoying);
+    npc.love = clampBar(npc.love); npc.chatty = clampBar(npc.chatty);
+    npc.empathy = Math.max(0, Math.min(10, npc.empathy));
+    npc.anger = clampBar(npc.anger); npc.safety = clampBar(npc.safety);
+    if (!Number.isFinite(npc.health)) npc.health = 10;
+    if (!Number.isFinite(npc.hunger)) npc.hunger = 10;
+    if (!Number.isFinite(npc.water)) npc.water = 10;
+    if (!Number.isFinite(npc.energy)) npc.energy = 10;
+    if (!Number.isFinite(npc.intelligence)) npc.intelligence = 200;
+    return npc;
+  }
   if (!Number.isFinite(npc.evil)) npc.evil = rollTrait10();
   if (!Number.isFinite(npc.annoying)) npc.annoying = rollTrait10();
   if (!Number.isFinite(npc.love)) npc.love = rollTrait10();
@@ -86,6 +98,8 @@ function ensureTraits(npc) {
   npc.evil = clampBar(npc.evil);
   npc.annoying = clampBar(npc.annoying);
   npc.love = clampBar(npc.love);
+  if (!Number.isFinite(npc.loveBase)) npc.loveBase = npc.love;
+  if (!Number.isFinite(npc.evilBase)) npc.evilBase = npc.evil;
   npc.chatty = clampBar(npc.chatty);
   if (!Number.isFinite(npc.empathy)) npc.empathy = rollTrait10();
   npc.empathy = Math.max(0, Math.min(10, npc.empathy));
@@ -102,6 +116,7 @@ function ensureTraits(npc) {
       ["intelligence",200],["language",0]]) {
     if (!Number.isFinite(npc[key])) npc[key] = def;
   }
+  npc._traitsOk = true;
   return npc;
 }
 // A kind act softens the doer and warms the receiver.
@@ -130,9 +145,11 @@ function kindAct(npc, other, strength = 1) {
 function cruelAct(npc, other, strength = 1) {
   ensureTraits(npc);
   // Cruelty hardens faster than kindness softens.
-  npc.evil = clampBar(npc.evil + 0.5 * strength);
-  npc.empathy = Math.max(0, npc.empathy - 0.25 * strength);
-  npc.love = clampBar(npc.love - 0.3 * strength);
+  // Hardens slowly, and mostly for people already cruel: defending
+  // yourself must not manufacture a killer over a year of fights.
+  npc.evil = clampBar(npc.evil + (npc.evil >= 6 ? 0.08 : 0.01) * strength);
+  npc.empathy = Math.max(0, npc.empathy - 0.05 * strength);
+  npc.love = clampBar(npc.love - 0.05 * strength);
   npc.annoying = clampBar(npc.annoying + 0.1 * strength);
   if (other && other !== npc) {
     ensureTraits(other);
@@ -184,6 +201,7 @@ function holdGrudge(victim, actor, what) {
 // Attacks really hurt now: HP has no floor, and at 0 HP they die
 // through the same death handling as starvation/freezing.
 let reactionDepth = 0;
+const simStats = { hits:{}, kills:{}, fights:0, evilActs:{}, reactAttacks:0 };
 function tensionOf(me, other) {
   return (me.tension && me.tension[other.id]) || 0;
 }
@@ -328,7 +346,7 @@ function attackDamage(attacker, victim, opts = {}) {
   if (age < 4) return 0;
   const ageFactor = age < 8 ? 0.25 : age < 13 ? 0.45 :
                     age < 18 ? 0.7 : age > 60 ? 0.7 : 1;
-  let dmg = (0.7 + Math.random() * 1.1) * ageFactor;
+  let dmg = (0.35 + Math.random() * 0.65) * ageFactor;
   dmg *= 0.75 + (attacker.evil ?? 5) * 0.05;          // evil hits harder
   dmg *= 0.8 + (attacker.vitality ?? 50) / 250;
   dmg *= 0.7 + Math.max(0, attacker.health) / 33;     // hurt = weaker
@@ -339,7 +357,7 @@ function attackDamage(attacker, victim, opts = {}) {
   // Victim resilience: healthy, vital bodies take it better.
   dmg /= 0.9 + Math.max(0, victim.bodyHealth ?? 5) / 50;
   dmg /= 0.95 + (victim.vitality ?? 50) / 500;
-  return Math.round(Math.min(3.2, dmg) * 100) / 100;
+  return Math.round(Math.min(1.8, dmg) * 100) / 100;
 }
 // One real hit. HP has no floor: at 0 they die.
 function hitNpc(attacker, victim, opts = {}) {
@@ -348,11 +366,12 @@ function hitNpc(attacker, victim, opts = {}) {
   ensureTraits(attacker); ensureTraits(victim);
   const dmg = attackDamage(attacker, victim, opts);
   if (dmg <= 0) return null;
+  simStats.hits[opts.kind || "attack"] = (simStats.hits[opts.kind || "attack"] || 0) + 1;
   victim.health = Math.max(0, victim.health - dmg);
   const dx = victim.x - attacker.x, dy = victim.y - attacker.y;
   const d = Math.hypot(dx, dy) || 0.01;
   victim.x = Math.max(0.02, Math.min(9.9, victim.x + dx / d * 0.03));
-  victim.y = Math.max(0.03, Math.min(0.65, victim.y + dy / d * 0.02));
+  victim.y = Math.max(0.03, Math.min(0.95, victim.y + dy / d * 0.02));
   victim.upsetTimer = Math.max(victim.upsetTimer || 0, 4);
   victim.anger = Math.min(10, (victim.anger ?? 1) + 1.5);
   addTension(victim, attacker, 2);
@@ -366,8 +385,9 @@ function hitNpc(attacker, victim, opts = {}) {
   remember(attacker, `Hit ${victim.name}`);
   let knockedDown = false;
   if (victim.health <= 0) {
+    simStats.kills[opts.kind || "attack"] = (simStats.kills[opts.kind || "attack"] || 0) + 1;
     killNpc(victim, attacker, opts.kind || "attack");
-  } else if (victim.health <= 2.5 && Math.random() < 0.5) {
+  } else if (victim.health <= 3.5 && Math.random() < 0.7) {
     knockedDown = true;
     victim.knockedDownUntil = gameMinutes + 30;
     victim.state = "resting";
@@ -382,7 +402,7 @@ function fleeFrom(person, actor, strength = 1) {
   person.state = "wandering";
   person.wanderTarget = {
     x: Math.max(0.03, Math.min(9.9, person.x + dx / d * 0.22)),
-    y: Math.max(0.05, Math.min(0.62, person.y + dy / d * 0.14)),
+    y: Math.max(0.05, Math.min(0.95, person.y + dy / d * 0.14)),
   };
   person.drinkTimer = 0;
   person.fleeFromId = actor.id;
@@ -403,7 +423,8 @@ function fightExchange(a, b, opts = {}) {
                  (score(a) >= score(b) ? a : b);
   let rounds = 0;
   let outcome = "deescalated";
-  const maxRounds = opts.maxRounds || 6;
+  const maxRounds = opts.maxRounds || 4;
+  simStats.fights++;
   reactionDepth++;
   try {
     while (rounds < maxRounds && !a.dead && !b.dead) {
@@ -439,7 +460,7 @@ function fightExchange(a, b, opts = {}) {
           Math.max(0, defender.love - 5) * 0.12 -
           Math.max(0, defender.fear - 6) * 0.25,
         flee: 0.5 + Math.max(0, defender.fear - 4) * 0.5 +
-          (defender.health <= 3 ? 1.2 : 0),
+          (defender.health <= 5 ? 1.6 : 0),
         submit: 0.25 + Math.max(0, defender.fear - 6) * 0.5,
         peace: 0.3 + Math.max(0, defender.love - 4) * 0.4 +
           Math.max(0, relVal(defender, attacker) - 5) * 0.15,
@@ -645,6 +666,17 @@ function reactToEvent(person, actor, victim, kind, strength = 1, opts = {}) {
         actor.anger = Math.min(10, (actor.anger ?? 1) + 1.5);
         addTension(actor, person, 1.5);
       }
+    } else if (outcome === "attack" &&
+               !(person.evil >= 6 || kinVictim || parentOfVictim ||
+                 (person.anger ?? 1) >= 8 || direct)) {
+      // Not cruel, not kin, not enraged, not the victim: they square
+      // up and shout instead of swinging. Keeps drama, stops mobs.
+      person.state = "approaching";
+      person.approachTarget = actor;
+      person.anger = Math.min(10, (person.anger ?? 1) + 1.5);
+      sayTo(person, actor, ["Enough. Stop it 😠", "Back off. Now 😠",
+                            "Leave them alone! 😠"], "fight");
+      addTension(person, actor, 1.5);
     } else if (outcome === "attack") {
       sayTo(person, actor, ["Get off me! 😠", "Try that again! 😠",
                             "I'm not scared of you! 😠",
@@ -748,9 +780,15 @@ function reactToEvent(person, actor, victim, kind, strength = 1, opts = {}) {
 }
 
 function evilWitnesses(actor, victim, strength, kind) {
-  for (const o of npcs) {
-    if (o === actor || o === victim || o.dead || npcAge(o) < 4) continue;
-    if (Math.hypot(o.x - actor.x, o.y - actor.y) > 0.16) continue;
+  // Only the nearest few actually see it clearly. The whole village
+  // reacting to every shove turned one scuffle into a mob killing.
+  const witnesses = npcs
+    .filter(o => o !== actor && o !== victim && !o.dead && npcAge(o) >= 4 &&
+                 Math.hypot(o.x - actor.x, o.y - actor.y) <= 0.16)
+    .sort((x, y) => Math.hypot(x.x - actor.x, x.y - actor.y) -
+                    Math.hypot(y.x - actor.x, y.y - actor.y))
+    .slice(0, 3);
+  for (const o of witnesses) {
     o.fear = Math.min(10, o.fear + 0.4 * strength);
     o.feeling = Math.max(1, o.feeling - 0.3 * strength);
     adjustRel(o, actor, -0.4 * strength);
@@ -758,7 +796,7 @@ function evilWitnesses(actor, victim, strength, kind) {
       remember(o, `Saw ${actor.name} being cruel to ${victim.name}`);
     // Witnesses don't just watch by script: each rolls their
     // own reaction from their own bars.
-    if (Math.random() < 0.75)
+    if (Math.random() < 0.4)
       reactToEvent(o, actor, victim, kind || "cruel", strength,
                    { witness: true });
   }
@@ -991,9 +1029,10 @@ function evilAct(npc, forcedTarget, forcedKind) {
   }
   if (npc.annoying >= 8) { addKind("stalk", 2); addKind("mock", 2); }
   const kind = forcedKind || kinds[Math.floor(Math.random() * kinds.length)];
+  simStats.evilActs[kind] = (simStats.evilActs[kind] || 0) + 1;
   // Cooldown after any act: menace comes in bursts, then brooding.
   npc.evilCooldownUntil = gameMinutes +
-    (50 + Math.random() * 160) * (npc.annoying >= 8 ? 0.6 : 1);
+    (180 + Math.random() * 420) * (npc.annoying >= 8 ? 0.6 : 1);
   npc.anger = Math.min(10, (npc.anger ?? 1) + 1);
 
   if (kind === "selfTalk") {
@@ -1175,7 +1214,7 @@ function evilTick(npc, dt) {
       npc.state = "wandering";
       npc.wanderTarget = {
         x: Math.max(0.03, Math.min(9.9, npc.x + dx / d * 0.25)),
-        y: Math.max(0.05, Math.min(0.62, npc.y + dy / d * 0.15)),
+        y: Math.max(0.05, Math.min(0.95, npc.y + dy / d * 0.15)),
       };
       npc.drinkTimer = 0;
       npc.fear = Math.min(10, npc.fear + 0.02 * dt);
@@ -1193,7 +1232,7 @@ function evilTick(npc, dt) {
       const t = npcs.find(o => o.id === npc.retaliate.targetId && !o.dead);
       if (!t) npc.retaliate = null;
       else if (Math.hypot(t.x - npc.x, t.y - npc.y) < 0.12 &&
-               Math.random() < dt / 30 * (0.4 + tensionOf(npc, t) / 5)) {
+               Math.random() < dt / 360 * (0.4 + tensionOf(npc, t) / 5)) {
         npc.retaliate = null;
         reactToEvent(npc, t, npc, "grudge", 1, { direct: true });
         return true;
@@ -1205,7 +1244,7 @@ function evilTick(npc, dt) {
       if (npc.tension[otherId] < 8) continue;
       const t = npcs.find(o => o.id === Number(otherId) && !o.dead);
       if (t && Math.hypot(t.x - npc.x, t.y - npc.y) < 0.1 &&
-          Math.random() < dt / 45) {
+          Math.random() < dt / 720) {
         reactToEvent(npc, t, npc, "tension", 1, { direct: true });
         return true;
       }
@@ -1232,8 +1271,8 @@ function evilTick(npc, dt) {
   if (!["idle", "wandering", "returning", "approaching", "takingBreak"]
         .includes(npc.state)) return false;
   // Impulse odds per game minute, scaled by who they are right now.
-  let p = npc.evil < 7 ? 0.0006 : npc.evil < 8 ? 0.0016 :
-          npc.evil < 9 ? 0.0032 : npc.evil < 10 ? 0.005 : 0.007;
+  let p = npc.evil < 7 ? 0.0002 : npc.evil < 8 ? 0.0005 :
+          npc.evil < 9 ? 0.0005 : npc.evil < 10 ? 0.0009 : 0.0013;
   p *= 1 + Math.max(0, (npc.anger ?? 1) - 5) * 0.18;
   p *= 1 + Math.max(0, 5 - npc.feeling) * 0.12;
   p *= 1 + Math.max(0, npc.annoying - 5) * 0.1;
@@ -1279,7 +1318,7 @@ function makeNpc(id, x, y, ageYears, gender) {
     // from any relationship/friendship/spousal bar). Love is only
     // weakly tied to evilness: low-evil does not automatically
     // mean loving, and a loving person can still do evil things.
-    evil: evilRoll,
+    evil: evilRoll, evilBase: evilRoll,
     annoying: rollTrait10(),
     love: clampBar(Math.round(rollTrait10() * 0.75 + (11 - evilRoll) * 0.25 +
                               (Math.random() - 0.5))),
@@ -1339,7 +1378,7 @@ const npcs = [
   makeNpc(19, 1.6+Math.random()*0.5, 0.8+Math.random()*0.3, 20+Math.floor(Math.random()*15), "Female"),
   makeNpc(20, 1.6+Math.random()*0.5, 0.8+Math.random()*0.3, 8),
   makeNpc(21, 0.3+Math.random()*0.6, 0.85+Math.random()*0.15, 20+Math.floor(Math.random()*15), "Male"),
-  makeNpc(22, 0.3+Math.random()*0.6, 0.6+Math.random()*0.15, 20+Math.floor(Math.random()*15), "Female"),
+  makeNpc(22, 0.3+Math.random()*0.6, 0.85+Math.random()*0.1, 20+Math.floor(Math.random()*15), "Female"),
 ];
 npcs[2].color = "#ff5fa2";
 // Kids belong to couples: man+female parents for each child.
@@ -1571,9 +1610,16 @@ const tempKeyframes = [
 ];
 
 function forestDensity(npc) {
-  if (npc._fdAt && gameMinutes - npc._fdAt < 30) return npc._fd;
+  // Only ever compared against >= 6: stop counting there, and
+  // cache for 2 game hours. Scanning all 1,600 trees per NPC
+  // every 30 game-minutes was the year-skip freeze once the
+  // population actually survived and grew.
+  if (npc._fdAt && gameMinutes - npc._fdAt < 120) return npc._fd;
   let n = 0;
-  for (const t of trees) { const dx=t.x-npc.x, dy=t.y-npc.y; if (dx*dx+dy*dy < 0.0625) n++; }
+  for (const t of trees) {
+    const dx = t.x - npc.x, dy = t.y - npc.y;
+    if (dx*dx + dy*dy < 0.0625 && ++n >= 6) break;
+  }
   npc._fd = n; npc._fdAt = gameMinutes;
   return n;
 }
@@ -2488,6 +2534,8 @@ function advanceTime(minutes) {
     }
   }
 
+  for (const b of berries)
+    if (b.amount <= 0 && b.regrowAt && gameMinutes >= b.regrowAt) { b.amount = 16; b.regrowAt = 0; }
   const temp = areaTemp();
   for (const npc of npcs) {
     if (npc.dead) continue;
@@ -2495,22 +2543,19 @@ function advanceTime(minutes) {
     // erase a dehydration timer (and drinking must not erase starvation).
     if (npc.hunger > 0) npc.starveTimer = 0;
     if (npc.water > 0) npc.dehydrateTimer = 0;
-    // Slow the passive drain enough to give the AI time to reach food and water.
-    // Babies still need frequent care, but adults should not enter a lethal
-    // emergency after only a day or two of ordinary activity.
-    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 900 : 480) *
+    const hungerMinutesPerPoint = (gameMinutes < npc.wellFedUntil ? 600 : 300) *
                                   (npcAge(npc) < 2 ? 1.5 : 1);
     npc.hunger = Math.max(0, npc.hunger - minutes / hungerMinutesPerPoint);
-    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 420 : 360));
+    npc.water = Math.max(0, npc.water - minutes / (npcAge(npc) < 2 ? 300 : 240));
     const foodDeprived = npc.hunger <= 0;
     const waterDeprived = npc.water <= 0;
     if (foodDeprived) {
       npc.starveTimer = (npc.starveTimer || 0) + minutes;
-      npc.health = Math.max(1, npc.health - minutes / 360);
+      npc.health = Math.max(1, npc.health - minutes / 180);
     }
     if (waterDeprived) {
       npc.dehydrateTimer = (npc.dehydrateTimer || 0) + minutes;
-      npc.health = Math.max(1, npc.health - minutes / 240);
+      npc.health = Math.max(1, npc.health - minutes / 120);
     }
     // Full food and water: health slowly heals back to full,
     // 1 HP per game hour, twice as fast while resting.
@@ -2525,27 +2570,13 @@ function advanceTime(minutes) {
     // and negates the drain. The fire refills it fast; the hut
     // shelters from most of the drain.
     const effTemp = temp + (npc.insulation || 0);
-    // A campfire radiates heat into the surrounding area. Heat fades
-    // with distance: nearby NPCs warm quickly, while those at the
-    // edge receive a smaller benefit. This works day and night.
-    const fireDistance = campfire
-      ? Math.hypot(npc.x - campfire.x, npc.y - campfire.y)
-      : Infinity;
-    const fireHeat = campfire
-      ? Math.max(0, 1 - fireDistance / 0.30)
-      : 0;
-    if (fireHeat > 0) {
-      const fireRecovery = (0.12 + fireHeat * 0.78) * minutes;
-      npc.warmth = Math.min(npc.maxWarmth, npc.warmth + fireRecovery);
-      // Radiant heat offsets most environmental cooling near the fire.
-      if (effTemp < 8 && fireHeat < 0.95) {
-        const residualDrain = (8 - effTemp) * 0.08 * minutes / 60 *
-          (1 - fireHeat * 0.85);
-        npc.warmth = Math.max(0, npc.warmth - residualDrain);
-      }
+    if (nearFire(npc)) {
+      npc.warmth = Math.min(npc.maxWarmth, npc.warmth + minutes / 10);
     } else if (effTemp < 8) {
       let drain = (8 - effTemp) * 0.08 * minutes / 60;
       if (npc.insideHut) drain /= 4;
+      // Huddling/sleeping together conserves heat through winter nights.
+      if (npc.state === "sleeping" || npc.state === "resting") drain /= 2;
       if (npcAge(npc) < 2) drain /= 3;   // held close, kept warm
       npc.warmth = Math.max(0, npc.warmth - drain);
     } else if (effTemp > 12) {
@@ -2553,8 +2584,7 @@ function advanceTime(minutes) {
         npc.warmth + (effTemp - 12) / 10 * minutes / 60);
     }
     // Berries: know how to eat them automatically when hungry nearby.
-    for (const b of berries) if (b.amount<=0 && b.regrowAt && gameMinutes>=b.regrowAt) { b.amount=16; b.regrowAt=0; }
-    if (npc.hunger <= 8 && npcAge(npc) >= 2 && !npc.dead) {
+    if (npc.hunger <= 7 && npcAge(npc) >= 2 && !npc.dead) {
       const b = berries.find(b => b.amount > 0 && Math.hypot(b.x-npc.x,b.y-npc.y) < 0.08);
       if (b) { b.amount -= 4; if (b.amount<=0) b.regrowAt = gameMinutes + 60; npc.hunger = Math.min(npc.maxHunger, npc.hunger + 5); npc.inventory.berries = (npc.inventory.berries||0) + 4; if (!npc.discoveries.includes("berries")) discover(npc, "berries", "Berries are food", 10); }
     }
@@ -2562,8 +2592,8 @@ function advanceTime(minutes) {
     // Shelter/fire recovery and several days of persistent exposure matter.
     if (npc.warmth <= 0) {
       npc.coldTimer = (npc.coldTimer || 0) + minutes;
-      npc.health = Math.max(1, npc.health - minutes / 180);
-      if (npc.coldTimer >= 96 * 60 && npc.health <= 1) killNpc(npc, null, "freezing");
+      npc.health = Math.max(1, npc.health - minutes / 360);
+      if (npc.coldTimer >= 96 * 60) killNpc(npc, null, "freezing");
     } else {
       npc.coldTimer = 0;
     }
@@ -2588,7 +2618,7 @@ function advanceTime(minutes) {
     if (npc.rumination) moodTarget -= npc.rumination.intensity;
     if (npc.griefUntil && gameMinutes < npc.griefUntil) moodTarget -= 1.5;
     if ((npc.empathy ?? 5) <= 2) moodTarget -= 0.5;
-    if (poops.some(p => poopNearLiving(npc, p.x, p.y, window.innerHeight))) moodTarget -= 1;
+    if (poopNearLivingCached(npc)) moodTarget -= 1;
     if (npc.state === "wandering" || npc.state === "warming" ||
         npc.state === "sleeping" || npc.state === "resting") moodTarget += 1.5;
     moodTarget = Math.max(1, Math.min(10, moodTarget));
@@ -2603,16 +2633,29 @@ function advanceTime(minutes) {
     // kind talk and peace cool it fast, cruelty heats it fast.
     if (npc.tension) {
       for (const otherId in npc.tension) {
-        npc.tension[otherId] -= minutes / 240;
+        npc.tension[otherId] -= minutes / 120;
         if (npc.tension[otherId] < 0.05) delete npc.tension[otherId];
       }
     }
+    // Grudges fade over weeks and character drifts back toward who
+    // they were born as, so a year of scuffles cannot turn the whole
+    // village evil 10 / love 1 and fight itself extinct.
+    if (npc.grudges) {
+      for (const otherId in npc.grudges) {
+        npc.grudges[otherId] -= minutes / 10080;
+        if (npc.grudges[otherId] < 0.05) delete npc.grudges[otherId];
+      }
+    }
+    if (Number.isFinite(npc.evilBase))
+      npc.evil = clampBar(npc.evil + (npc.evilBase - npc.evil) * minutes / 10080);
+    if (Number.isFinite(npc.loveBase))
+      npc.love = clampBar(npc.love + (npc.loveBase - npc.love) * minutes / 10080);
     // Intelligence is lowered by being poisoned, hurt, or living
     // with poop near the house, crops or water.
     let intDrain = 0;
     if (npc.poisoned > 0) intDrain += 6;
     if (npc.health < 5) intDrain += 3;
-    if (poops.some(p => poopNearLiving(npc, p.x, p.y, window.innerHeight))) intDrain += 2;
+    if (poopNearLivingCached(npc)) intDrain += 2;
     if (npc.hunger <= 0 || npc.water <= 0) intDrain += 4;   // starving brain
     if (npc.flu) intDrain += 2;
     if (intDrain > 0) {
@@ -2952,14 +2995,17 @@ function advanceTime(minutes) {
     // down; clean, fed, warm conditions slowly restore it. Under
     // 4 recovery is much slower. At 0 he takes HP damage.
     let healthDelta = 0;
-    if (nearPoop(npc)) healthDelta -= 0.8;
+    if (nearPoop(npc)) healthDelta -= 0.25;
     if (npc.hunger < 4) healthDelta -= 0.3;
     if (npc.water < 4) healthDelta -= 0.3;
     if (npc.warmth < 2) healthDelta -= 0.3;
-    if (npc.flu) healthDelta -= 0.2;
-    if (healthDelta === 0 && npc.hunger >= 5 && npc.water >= 5 && npc.warmth >= 5) {
-      healthDelta = npc.bodyHealth < 4 ? 0.15 : 0.5;
-      if (npc.state === "resting" || npc.state === "sleeping") healthDelta *= 2;
+    if (npc.flu) healthDelta -= 0.1;
+    if (npc.hunger >= 5 && npc.water >= 5 && npc.warmth >= 5) {
+      // Fed, watered and warm bodies recover even while sick or
+      // near mess — recovery must be able to outrun the drains
+      // or bodyHealth collapses to 0 and never returns.
+      healthDelta += npc.bodyHealth < 4 ? 0.35 : 0.5;
+      if (npc.state === "resting" || npc.state === "sleeping") healthDelta += 0.3;
     }
     npc.bodyHealth = Math.max(0, Math.min(10, npc.bodyHealth + healthDelta * minutes / 60));
     if (npc.bodyHealth <= 0) {
@@ -2971,16 +3017,19 @@ function advanceTime(minutes) {
     // replenishment is boosted for a day.
     if (npc.warmth <= 0) {
       npc.coldExposure += minutes;
-      if (!npc.flu && npc.coldExposure > 180 && Math.random() < minutes / 45) {
+      if (!npc.flu && npc.coldExposure > 360 && Math.random() < minutes / 300) {
         npc.flu = true;
         npc.fluGoodMinutes = 0;
       }
     } else if (npc.warmth > 5) {
       npc.coldExposure = 0;
+    } else if (npc.warmth > 2) {
+      npc.coldExposure = Math.max(0, (npc.coldExposure || 0) - minutes * 2);
     }
     if (npc.flu) {
       npc.health = Math.max(1, npc.health - minutes / 200);
-      if (npc.bodyHealth >= 6) {
+      if (npc.bodyHealth >= 3 && npc.warmth >= 4 &&
+          npc.hunger >= 4 && npc.water >= 4) {
         npc.fluGoodMinutes += minutes * (npc.bodyHealth >= 8 ? 2 : 1);
         if (npc.fluGoodMinutes >= 12 * 60) {
           npc.flu = false;
@@ -2998,19 +3047,21 @@ function advanceTime(minutes) {
     if (npc.state === "sleeping") {
       const sleepQ = npc.rumination ? 0.55 :
         (npc.griefUntil && gameMinutes < npc.griefUntil ? 0.7 : 1);
-      npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 48 * sleepQ);
+      // A night's sleep actually pays the debt: refill fast
+      // enough to wake full, and the cap itself recovers toward
+      // 10 instead of trapping him at 5 forever (collapse loop).
+      npc.energyCap = Math.min(npc.maxEnergy, (npc.energyCap ?? 10) + minutes / 480);
+      npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 30 * sleepQ);
     } else if (npc.state === "resting") {
       npc.energy = Math.min(npc.energyCap, npc.energy + minutes / 120);
     } else {
       npc.energy -= minutes / 600;   // slow passive drain; work and movement cost the rest
     }
     // Death requires sustained deprivation, not a brief failure to find food.
-    // Only prolonged, untreated deprivation is fatal. The decision system
-    // gets several days to recover an adult; infants still depend on care.
-    if (npc.starveTimer >= (npcAge(npc) < 2 ? 72 : 120) * 60) {
+    if (npc.starveTimer >= (npcAge(npc) < 2 ? 36 : 72) * 60) {
       killNpc(npc, null, "starvation");
     }
-    if (npc.dehydrateTimer >= (npcAge(npc) < 2 ? 48 : 96) * 60) {
+    if (npc.dehydrateTimer >= (npcAge(npc) < 2 ? 24 : 48) * 60) {
       killNpc(npc, null, "dehydration");
     }
     npc.prevHunger = npc.hunger;
@@ -3031,7 +3082,7 @@ function advanceTime(minutes) {
     ensureTraits(npc);
     // Desperation pushes, but evil decides: a loving angel
     // starves before attacking; a super-evil one barely hesitates.
-    const attackChance = 0.002 * Math.max(0.05,
+    const attackChance = 0.0004 * minutes * Math.max(0.05,  // per game minute, not per call
       1 + (npc.evil - 5) * 0.45 - (npc.love - 5) * 0.3 +
       ((npc.anger ?? 1) >= 8 ? 0.8 : 0));
     if (Math.random() > attackChance) continue;
@@ -3099,7 +3150,11 @@ function advanceTime(minutes) {
   }
   // Communication: NPCs near each other talk now and then.
   // Similar personalities get along and feeling rises; clashing
-  // personalities upset each other and feeling drops.
+  // personalities upset each other and feeling drops. Pair scan
+  // runs every 30 game-minutes: talk cooldowns are 6-15 hours,
+  // so per-5-minute O(n^2) scans only froze long skips.
+  if (gameMinutes - (advanceTime._lastSocial || 0) < 30) return;
+  advanceTime._lastSocial = gameMinutes;
   for (let i = 0; i < npcs.length; i++) {
     for (let j = i + 1; j < npcs.length; j++) {
       const a = npcs[i], b = npcs[j];
@@ -3107,19 +3162,11 @@ function advanceTime(minutes) {
       if (Math.hypot(a.x - b.x, a.y - b.y) > 0.09) continue;
       // Social time is optional. Never let a nearby person pull an NPC
       // away from survival, recovery, exploration or an active task.
-      // People can talk while working if they naturally meet.
-      // Conversation happens in place: it must never replace a job,
-      // redirect travel, or pull someone away from an urgent need.
-      const socialStates = ["idle", "wandering", "takingBreak",
-        "toInspect", "inspecting", "toSeed", "toPlant", "planting",
-        "toHarvest", "harvesting", "toMushroom", "foraging",
-        "toTree", "chopping", "toRock", "mining", "toBuild",
-        "building", "toBuildFire", "buildingFire", "crafting",
-        "resting", "warming", "toCleanPoop", "cleaningPoop"];
+      const socialStates = ["idle", "wandering", "takingBreak"];
       const safeToSocialize = npc => socialStates.includes(npc.state) &&
-        npc.hunger > 4 && npc.water > 4 && npc.warmth > 4 &&
-        npc.health > 4 && npc.energy > 1 && npc.bodyHealth > 2 &&
-        !npc.flu && !npc.crying && !npc.dead;
+        npc.hunger > 6 && npc.water > 6 && npc.warmth > 5 &&
+        npc.health > 5 && npc.energy > 2 && npc.bodyHealth > 3 &&
+        !npc.flu && !npc.crying;
       if (!safeToSocialize(a) || !safeToSocialize(b)) continue;
       // Cave people inspect each other first: cautious circling
       // and sniffing before any talk or wandering off together.
@@ -3217,11 +3264,9 @@ function advanceTime(minutes) {
           other.feeling = Math.max(1, other.feeling - 0.5);
           other.upsetTimer = 3;
           // They interrupt, repeat themselves and follow people.
-          // Annoying NPCs can interrupt with words, but do not
-          // abandon their current work or drag others off task.
           if (Math.random() < 0.5) {
-            sayTo(me, other, ["Hey, listen to me", "I've got something to say",
-              "Are you even listening?"], "annoying");
+            me.state = "approaching";
+            me.approachTarget = other;
           }
           // Being brushed off stings and makes it worse.
           me.annoying = clampBar(me.annoying + 0.12);
@@ -3409,13 +3454,11 @@ function advanceTime(minutes) {
               ? `Same plan as before: ${planText.replace("Plan: ", "")}` : planText;
             sayLater(a, b, planLine, "plan", 4600);
             sayLater(b, a, ["Agreed. Let's do it", "Okay, together then", "Deal. Let's go"], "plan", 6000);
-            // Keep this as a shared conversation/memory, not a
-            // command that forces both NPCs into identical behaviour.
-            // Each person keeps their own occupation, needs and goals.
-            a.lastSharedPlan = { kind: planKind, with: b.id, at: gameMinutes };
-            b.lastSharedPlan = { kind: planKind, with: a.id, at: gameMinutes };
-            remember(a, `Discussed with ${b.name}: ${planText}. I'll decide how I can help`);
-            remember(b, `Discussed with ${a.name}: ${planText}. I'll decide how I can help`);
+            a.plan = planKind; b.plan = planKind;
+            a.planUntil = gameMinutes + 12 * 60;
+            b.planUntil = gameMinutes + 12 * 60;
+            remember(a, `Made a plan with ${b.name}: ${planText}`);
+            remember(b, `Made a plan with ${a.name}: ${planText}`);
           }
         }, 3000);
       }
@@ -3453,18 +3496,29 @@ function advanceTime(minutes) {
         (a.annoying - 5) * 0.025 + (b.annoying - 5) * 0.025 -
         (a.love - 5) * 0.04 - (b.love - 5) * 0.04 +
         (((a.anger ?? 1) >= 8 || (b.anger ?? 1) >= 8) ? 0.2 : 0)));
-      if ((relAB <= 2 || (a.anger ?? 1) >= 8 || (b.anger ?? 1) >= 8) && bothAdults && Math.random() < Math.min(0.6, 0.25 * hostility / 0.18)) {
+      if (relAB <= 1.5 && ((a.anger ?? 1) >= 8 || (b.anger ?? 1) >= 8) && bothAdults && Math.random() < 0.05) {
+        // Leaving home for good is rare and takes real fury, not
+        // an ordinary bad conversation (it used to fire on up to
+        // 60% of talks between people who disliked each other,
+        // scattering the village and breaking partnerships).
         const leaver = Math.random() < 0.5 ? a : b;
-        leaver.homeX = Math.max(0.1, Math.min(9.9, leaver.homeX + (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random())));
-        leaver.homeY = Math.max(0.1, Math.min(0.6, leaver.homeY + (Math.random() - 0.5) * 0.3));
+        leaver.homeX = Math.max(0.1, Math.min(9.9, leaver.homeX + (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4)));
+        leaver.homeY = Math.max(0.75, Math.min(0.95, leaver.homeY + (Math.random() - 0.5) * 0.15));
         leaver.partnerId = null;
         sayTo(leaver, leaver === a ? b : a, ["😠 I'm leaving. Starting again elsewhere", "😠 I'm done here. Moving on", "😠 New home. Away from you"], "leave");
         remember(leaver, `Left. New home, new fire, new hut`);
         leaver.state = "returning";
       } else if (bothAdults && (relAB <= 3 ||
                  tensionOf(a, b) >= 7 || tensionOf(b, a) >= 7) &&
-                 Math.random() < hostility +
-                   Math.max(tensionOf(a, b), tensionOf(b, a)) * 0.03) {
+                 // Disliking someone is an argument and avoidance,
+                 // not automatically a fight to the death: real
+                 // violence needs fury, built-up tension, or a
+                 // genuinely evil aggressor in the pair.
+                 ((a.anger ?? 1) >= 7 || (b.anger ?? 1) >= 7 ||
+                  tensionOf(a, b) >= 6 || tensionOf(b, a) >= 6 ||
+                  a.evil >= 8 || b.evil >= 8) &&
+                 Math.random() < hostility * 0.22 +
+                   Math.max(tensionOf(a, b), tensionOf(b, a)) * 0.01) {
         // A real fight: hit by hit, escalating or de-escalating
         // by their bars and the dice. HP has no floor — someone
         // weakened can die, someone merciful can end it in peace.
@@ -3527,13 +3581,10 @@ function advanceTime(minutes) {
       // a longer break before talking to anyone again.
       // Long gaps between conversations keep socializing from becoming
       // the default activity. Chatty traits still shorten the interval.
-      // Conversation cadence: roughly every 2-4 game hours,
-      // adjusted by chatty/annoying traits, so communication remains
-      // visible without turning the whole day into constant chatter.
-      a.talkCooldown = (a.language < 20 ? 150 : 240) * (11 - (a.chatty ?? 5)) / 5 *
-        (a.annoying >= 8 ? 0.7 : 1) * (b.annoying >= 8 ? 1.25 : 1);
-      b.talkCooldown = (b.language < 20 ? 150 : 240) * (11 - (b.chatty ?? 5)) / 5 *
-        (b.annoying >= 8 ? 0.7 : 1) * (a.annoying >= 8 ? 1.25 : 1);
+      a.talkCooldown = (a.language < 20 ? 360 : 900) * (11 - (a.chatty ?? 5)) / 5 *
+        (a.annoying >= 8 ? 0.7 : 1) * (b.annoying >= 8 ? 1.4 : 1);
+      b.talkCooldown = (b.language < 20 ? 360 : 900) * (11 - (b.chatty ?? 5)) / 5 *
+        (b.annoying >= 8 ? 0.7 : 1) * (a.annoying >= 8 ? 1.4 : 1);
     }
   }
 }
@@ -3584,27 +3635,13 @@ canvas.addEventListener("pointerdown", (e) => {
     showBars = false;
     return;
   }
-  // Skip controls have absolute input priority. Test them before
-  // NPC hitboxes so a character standing behind a button cannot steal
-  // the tap. The same hit area is used for mouse, pen and touch.
-  if (ffQueue <= 0) {
-    for (const b of ffButtonRects(window.innerWidth)) {
-      if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
-          e.clientY >= b.y && e.clientY <= b.y + b.h) {
-        runInstantTimeSkip(b.minutes);
-        return;
-      }
-    }
-  }
-  if (ffQueue > 0) return;
-
   // Pick up / place the baby: with the baby selected, tapping
   // the ground places them there for convenience.
   if (selectedNpc && npcAge(selectedNpc) < 2 && showBars &&
       !npcs.some(n => Math.hypot(e.clientX - n.x * window.innerWidth,
                                  e.clientY - n.y * window.innerHeight) < 36)) {
     selectedNpc.x = e.clientX / window.innerWidth;
-    selectedNpc.y = Math.min(0.6, e.clientY / window.innerHeight);
+    selectedNpc.y = Math.min(0.95, e.clientY / window.innerHeight);
     selectedNpc.homeX = selectedNpc.x;
     selectedNpc.homeY = selectedNpc.y;
     return;
@@ -3626,7 +3663,18 @@ canvas.addEventListener("pointerdown", (e) => {
     showMemories = !showMemories;
     return;
   }
-  // Skip-button taps were handled first, before NPC hitboxes.
+  // One time skip at a time: presses don't stack. The current
+  // skip has to finish playing out before the next can start.
+  if (ffQueue > 0) return;
+  for (const b of ffButtonRects(window.innerWidth)) {
+    if (e.clientX >= b.x && e.clientX <= b.x + b.w &&
+        e.clientY >= b.y && e.clientY <= b.y + b.h) {
+      // Finish immediately, but simulate every substep so NPC decisions
+      // and needs remain consistent with ordinary play.
+      runInstantTimeSkip(b.minutes);
+      break;
+    }
+  }
 });
 
 function resize() {
@@ -3881,34 +3929,9 @@ function drawLighting(w, h) {
   const g = Math.round(a[2] + (b[2] - a[2]) * t);
   const bl = Math.round(a[3] + (b[3] - a[3]) * t);
   const alpha = a[4] + (b[4] - a[4]) * t;
-  if (alpha > 0.001) {
-    ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  // A campfire must illuminate the scene, not get swallowed by the
-  // full-screen night tint. Carve a soft pool out of the darkness,
-  // then add a subtle amber falloff around the fire in screen space.
-  if (campfire && darkness() > 0.01) {
-    const fx = (campfire.x * w - camX) * camZoom;
-    const fy = (campfire.y * h - camY) * camZoom;
-    const radius = 175 * camZoom;
-    ctx.save();
-    // Never erase the world canvas: the old destination-out cutout
-    // punched through every rendered layer and exposed the green page
-    // background. Use a warm additive glow over the night tint instead.
-    ctx.globalCompositeOperation = "screen";
-    const warm = ctx.createRadialGradient(fx, fy, 5 * camZoom, fx, fy, radius);
-    warm.addColorStop(0, "rgba(255, 145, 55, 0.48)");
-    warm.addColorStop(0.32, "rgba(255, 115, 35, 0.25)");
-    warm.addColorStop(0.7, "rgba(255, 95, 25, 0.08)");
-    warm.addColorStop(1, "rgba(255, 80, 15, 0)"); 
-    ctx.fillStyle = warm;
-    ctx.beginPath();
-    ctx.arc(fx, fy, radius * 0.82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
+  if (alpha <= 0.001) return;
+  ctx.fillStyle = `rgba(${r}, ${g}, ${bl}, ${alpha})`;
+  ctx.fillRect(0, 0, w, h);
 }
 
 // NPC behaviour. Needs trigger at about 5: water sends him to the
@@ -3962,38 +3985,36 @@ function moveToward(npc, tx, ty, dt, w, h, speed = WALK_SPEED) {
     npc.y = ty;
     return true;
   }
-  let nx = npc.x + (dx / dist) * step / w;
-  let ny = npc.y + (dy / dist) * step / h;
-  // River collision: he can't walk across the water. Movement
-  // stops at the bank.
-  const riverCenter = riverYAt(nx * w, h);
-  const bankNorth = (riverCenter - river.width / 2 + 2) / h;
-  const bankSouth = (riverCenter + river.width / 2 - 2) / h;
-  if (npc.y * h < riverCenter && ny > bankNorth) ny = bankNorth;
-  if (npc.y * h > riverCenter && ny < bankSouth) ny = bankSouth;
-  npc.x = nx;
-  npc.y = ny;
+  // They can swim: crossing the river is smooth movement through
+  // the water at reduced speed, never a teleport to either bank.
+  const inRiver = Math.abs(npc.y * h - riverYAt(npc.x * w, h)) < river.width / 2;
+  const swimStep = inRiver ? step * 0.45 : step;
+  npc.x = npc.x + (dx / dist) * swimStep / w;
+  npc.y = npc.y + (dy / dist) * swimStep / h;
   return false;
 }
 
 // He knows he can't cross the river, so he doesn't even try:
 // resource targets are only picked on his own side of the water.
 function sameSideOfRiver(npc, tx, ty, w, h) {
-  // Ordinary work targets must be reachable on foot. River crossing
-  // is a separate travel behaviour; selecting an opposite-bank tree,
-  // crop or inspection target while moveToward still blocks water
-  // traps the NPC at the shoreline and starves every other task.
+  // Explore the full reachable side of the map. The river is the
+  // actual pathfinding boundary; home distance is not a hard limit.
   const npcNorth = npc.y * h < riverYAt(npc.x * w, h);
   const targetNorth = ty * h < riverYAt(tx * w, h);
-  return npcNorth === targetNorth;
+  return true; // swim smoothly across
 }
 
 function nearestTuft(npc, w, h) {
+  // Grass is ~11,000 tufts over the world; scanning all of them
+  // for every meal froze long skips. A 1-in-5 sample still finds
+  // a tuft a short walk away (rotating offset, so all get used).
   let best = null, bestDist = Infinity;
-  for (const tuft of grass) {
-    if (!sameSideOfRiver(npc, tuft.x, tuft.y, w, h)) continue;
-    const d = Math.hypot((tuft.x - npc.x) * w, (tuft.y - npc.y) * h);
-    if (d < bestDist) { bestDist = d; best = tuft; }
+  const start = Math.floor(Math.random() * 5);
+  for (let i = start; i < grass.length; i += 5) {
+    const tuft = grass[i];
+    const dx = (tuft.x - npc.x) * w, dy = (tuft.y - npc.y) * h;
+    const d = dx*dx + dy*dy;
+    if (d < bestDist) { bestDist = d; best = tuft; if (d < 625) break; }
   }
   return best;
 }
@@ -4001,13 +4022,11 @@ function nearestTuft(npc, w, h) {
 // Which need to act on, or null. Critical (1-2) beats everything;
 // otherwise the lower of the two needs at or below the threshold.
 function urgentNeed(npc) {
-  // Interrupt socializing, care and optional work early enough to
-  // survive the journey to food/water. Waiting until 1-2 leaves no
-  // margin when an NPC is slow, tired, or far from a resource.
+  // Food/water at 1-2, or super cold at warmth 2-3: huge priority.
   const options = [];
-  if (npc.water <= 6) options.push(["water", npc.water]);
-  if (npc.hunger <= 6) options.push(["food", npc.hunger]);
-  if (npc.warmth <= 4) options.push(["warmth", npc.warmth]);
+  if (npc.water <= CRITICAL_THRESHOLD) options.push(["water", npc.water]);
+  if (npc.hunger <= CRITICAL_THRESHOLD) options.push(["food", npc.hunger]);
+  if (npc.warmth <= 3) options.push(["warmth", npc.warmth]);
   if (!options.length) return null;
   options.sort((a, b) => a[1] - b[1]);
   return options[0][0];
@@ -4153,7 +4172,10 @@ function houseTask(npc, w, h) {
   if (npc.fear >= 9) return false;   // too scared for big work yet
   if (hut || !npc.knowledge.buildHut) return false;
   if (npc.energy < 1) return false;   // too tired to chop/build
-  if (npc.inventory.logs >= HUT_LOG_COST) {
+  // Haul a load to the shared site once carrying enough to be
+  // worth the trip, or the final logs that complete the pile.
+  if (npc.inventory.logs >= 4 ||
+      (npc.inventory.logs > 0 && hutLogs + npc.inventory.logs >= HUT_LOG_COST)) {
     npc.state = "toBuild";
     npc.buildSite = null;
     return true;
@@ -4197,7 +4219,8 @@ function curiosityTask(npc, w, h) {
     npc.targetTree = null;
     return true;
   }
-  if (foodSecure && npc.knowledge.craftWood && npc.inventory.logs > 4) {
+  if (foodSecure && npc.knowledge.craftWood && npc.inventory.logs > 4 &&
+      (hut || !npc.knowledge.buildHut)) {
     if (npc.inventory.sticks < 8) {
       npc.state = "craftingWood";
       npc.craftItem = "sticks";
@@ -4223,8 +4246,8 @@ function pickHutSite(npc, w, h) {
   ];
   for (const [dx, dy] of candidates) {
     const x = npc.homeX + dx, y = npc.homeY + dy;
-    if (x * w < 40 || x * w > w - 40 || y * h < 140 || y * h > h - 60) continue;
-    if (y * h > riverYAt(x * w, h) - river.width / 2 - 50) continue;
+    if (x < 0.05 || x > 9.9 || y < 0.05 || y > 1.35) continue;
+    if (Math.abs(y * h - riverYAt(x * w, h)) < river.width / 2 + 50) continue;
     if (insideField(x, y, w, h)) continue;
     const clear = (ox, oy, r) => Math.hypot((ox - x) * w, (oy - y) * h) > r;
     if (!trees.every(t => clear(t.x, t.y, 55))) continue;
@@ -4232,7 +4255,22 @@ function pickHutSite(npc, w, h) {
     if (!mushrooms.every(m => clear(m.x, m.y, 35))) continue;
     return { x, y };
   }
-  return null;
+  // Forest is dense: no candidate is perfectly clear. Take the
+  // least-blocked spot on his side of the river and clear the
+  // footprint when building starts, instead of giving up forever
+  // (the campfire always had this fallback; the hut did not).
+  let best = null, bestScore = Infinity;
+  for (const [dx, dy] of candidates) {
+    const x = npc.homeX + dx, y = npc.homeY + dy;
+    if (x < 0.05 || x > 9.9 || y < 0.05 || y > 1.35) continue;
+    if (Math.abs(y * h - riverYAt(x * w, h)) < river.width / 2 + 50) continue;
+    if (insideField(x, y, w, h)) continue;
+    let score = 0;
+    for (const t of trees) if (Math.hypot((t.x - x) * w, (t.y - y) * h) < 55) score++;
+    for (const r of rocks) if (Math.hypot((r.x - x) * w, (r.y - y) * h) < 45) score++;
+    if (score < bestScore) { bestScore = score; best = { x, y }; }
+  }
+  return best || { x: npc.homeX, y: Math.min(1.2, npc.homeY + 0.12) };
 }
 
 // Campfire site near the starting location, clear of the field,
@@ -4243,8 +4281,8 @@ function pickCampfireSite(npc, w, h) {
   ];
   for (const [dx, dy] of candidates) {
     const x = npc.homeX + dx, y = npc.homeY + dy;
-    if (x * w < 40 || x * w > w - 40 || y * h < 140 || y * h > h - 60) continue;
-    if (y * h > riverYAt(x * w, h) - river.width / 2 - 40) continue;
+    if (x < 0.05 || x > 9.9 || y < 0.05 || y > 1.35) continue;
+    if (Math.abs(y * h - riverYAt(x * w, h)) < river.width / 2 + 40) continue;
     if (insideField(x, y, w, h)) continue;
     if (hut && Math.hypot((hut.x - x) * w, (hut.y - y) * h) < 70) continue;
     if (!trees.every(t => Math.hypot((t.x - x) * w, (t.y - y) * h) > 45)) continue;
@@ -4261,8 +4299,8 @@ function pickOuthouseSite(npc, w, h) {
     [npc.homeX - 0.24, npc.homeY + 0.1], [npc.homeX + 0.24, npc.homeY + 0.1],
   ];
   for (const [x, y] of candidates) {
-    if (x * w < 40 || x * w > w - 40 || y * h < 300 || y * h > h - 60) continue;
-    if (y * h > riverYAt(x * w, h) - river.width / 2 - 50) continue;
+    if (x < 0.05 || x > 9.9 || y < 0.05 || y > 1.35) continue;
+    if (Math.abs(y * h - riverYAt(x * w, h)) < river.width / 2 + 50) continue;
     if (insideField(x, y, w, h)) continue;
     if (hut && Math.hypot((hut.x - x) * w, (hut.y - y) * h) < 90) continue;
     if (campfire && Math.hypot((campfire.x - x) * w, (campfire.y - y) * h) < 80) continue;
@@ -4284,7 +4322,14 @@ function needyBabyFor(caregiver) {
     npcAge(b) < 2 &&
     (b.parentId === caregiver.id || b.secondParentId === caregiver.id ||
      b.caregiverId === caregiver.id) &&
-    (b.hunger <= 7 || b.water <= 6 || b.bathroom >= 7 || b.crying));
+    (b.hunger <= 7 || b.water <= 6 || b.bathroom >= 7 || b.crying ||
+     b.warmth <= 4) &&
+    // One claimed caregiver at a time, so both parents don't run
+    // the same fetch while their own needs collapse — unless the
+    // baby is urgent, when anyone responsible helps.
+    (!(b.careClaimId && b.careClaimId !== caregiver.id &&
+       gameMinutes < (b.careClaimUntil || 0)) ||
+     b.water <= 3 || b.hunger <= 3));
   babies.sort((a, b) => {
     const urgency = baby => Math.max(
       (7 - baby.hunger) / 7,
@@ -4423,16 +4468,38 @@ function updateNpc(npc, dt, w, h) {
                       npc.state === "mining" ||
                       ((npc.state === "toInspect" || npc.state === "inspecting") &&
                        npc.inspectKind === "rock");
+  const careStates = ["toCare","caring","toFetchFood","fetchingFood","toFetchWater","fetchingWater"];
+  const urgentBaby = !careStates.includes(npc.state) &&
+    npc.state !== "collapsed" ? needyBabyFor(npc) : null;
+  if (urgentBaby && (urgentBaby.water <= 3 || urgentBaby.hunger <= 3) &&
+      npc.hunger > 1 && npc.water > 1 && npc.warmth > 1) {
+    // A baby at 3/10 cannot wait for the parent's own top-up
+    // trips: infants dehydrated to death while parents ate,
+    // drank and used the bathroom in rotation. Parent still
+    // saves themselves first at 1/10.
+    urgentBaby.careClaimId = npc.id;
+    urgentBaby.careClaimUntil = gameMinutes + 180;
+    npc.state = "toCare";
+    npc.insideHut = false;
+    critical = null;
+  }
   if (critical === "water" && !doingWater) startNeed(npc, "water", w, h);
   else if (critical === "food" && !doingFood) startNeed(npc, "food", w, h);
   else if (critical === "warmth" && !doingWarmth) startNeed(npc, "warmth", w, h);
   else if (npc.state === "sleeping" && (npc.hunger <= 3 || npc.water <= 3 ||
            npcs.some(o => !o.dead && o.crying && (o.parentId === npc.id || o.secondParentId === npc.id || o.caregiverId === npc.id)))) {
-    // Baby crying wakes the parent too.
-    // Super hungry or thirsty wakes him up, so he never starts
-    // dying in his sleep if he went to bed low. He eats/drinks,
-    // then the bedtime decision sends him back to bed.
-    startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
+    // Baby crying wakes the parent too, and the baby is the
+    // job: fetch water/food for it instead of only topping up
+    // the parent and going back to sleep.
+    const wakeBaby = needyBabyFor(npc);
+    if (wakeBaby && npc.hunger > 2 && npc.water > 2) {
+      wakeBaby.careClaimId = npc.id;
+      wakeBaby.careClaimUntil = gameMinutes + 180;
+      npc.insideHut = false;
+      npc.state = "toCare";
+    } else {
+      startNeed(npc, npc.hunger <= npc.water ? "food" : "water", w, h);
+    }
   }
   else if (!critical && !["toCare","caring","toFetchFood","fetchingFood","toFetchWater","fetchingWater"].includes(npc.state) &&
            gameMinutes >= (npc.careRefuseUntil || 0) &&
@@ -4455,17 +4522,24 @@ function updateNpc(npc, dt, w, h) {
       sayTo(npc, needyBaby, ["Not my problem. Let it cry", "Someone else can deal with it", "Not mine. Not my problem"], "neglect");
       remember(npc, `Ignored crying baby ${needyBaby ? needyBaby.name : ""}`);
     } else {
+      needyBaby.careClaimId = npc.id;
+      needyBaby.careClaimUntil = gameMinutes + 180;
       npc.state = "toCare";
       think(npc, "My baby is crying!");
     }
   }
-  else if (!critical && npc.handsDirty && npc.state !== "toWash" && npc.state !== "washing") {
+  else if (!critical && npc.handsDirty && npc.state !== "toWash" && npc.state !== "washing" &&
+           !careStates.includes(npc.state)) {
+    // (critical food/water/warmth already handled above)
     // Dirty hands after removing poop: go wash at the river
     // before doing anything else.
     npc.state = "toWash";
   }
-  else if (npc.bathroom >= 4.5 &&
+  else if ((npc.bathroom >= 9.5 ||
+            (!critical && npc.bathroom >= 4.5 && !careStates.includes(npc.state))) &&
            npc.state !== "toBathroom" && npc.state !== "relieving") {
+    // Desperate beats work; ordinary bathroom trips never
+    // interrupt a critical drink/eat/warm-up already under way.
     // Normal adult bathroom routine: roughly once daily, sometimes
     // twice depending on meals and water. Keep urgent needs ahead
     // of optional work, but don't interrupt every few hours.
@@ -4477,11 +4551,34 @@ function updateNpc(npc, dt, w, h) {
            !(npc.evilFixation && gameMinutes < npc.evilFixation.until &&
              npc.state === "approaching") &&
            npc.state !== "sleeping" && npc.state !== "toBed" &&
-           npc.state !== "resting" && npc.state !== "toRest") {
-    // Super low HP beats work: top up food and water to heal.
-    // Normal needs interrupt farming/crafting/foraging.
+           npc.state !== "resting" && npc.state !== "toRest" &&
+           !careStates.includes(npc.state)) {
+    // Sleep and exhaustion beat ORDINARY needs. normalNeed fires
+    // at hunger/water/warmth 5-7, which is true most of the day,
+    // so bedtime below it was nearly unreachable: people warmed
+    // by the fire and topped up needs all night, energy went
+    // negative, and they collapsed instead of sleeping. Critical
+    // needs (<=2, handled above) and a pre-bed top-up at <=3
+    // still come first.
+    const hourNow = (gameMinutes % 1440) / 60;
+    const wantBed = isBedtime() || (npc.energy <= 2 && hourNow >= 18);
     const need = healNeed(npc) || normalNeed(npc);
-    if (need) {
+    if (wantBed && npc.hunger > 3 && npc.water > 3 && npc.warmth > 3 &&
+        !(npc.health <= 3 && (npc.hunger <= 5 || npc.water <= 5))) {
+      if (npc.intelligence >= 500 && npc.bathroom >= 5 && !npc.didBedtimeBathroom) {
+        npc.didBedtimeBathroom = true;
+        npc.state = "toBathroom";
+        npc.bathroomSpot = null;
+      } else {
+        npc.state = "toBed";
+      }
+    } else if (npc.energy <= 1 && !isBedtime() &&
+               npc.hunger > 3 && npc.water > 3 && npc.warmth > 3) {
+      // Exhausted mid-day: rest now instead of topping up a
+      // 6/10 need and collapsing at -8 later.
+      npc.state = "takingBreak";
+      npc.drinkTimer = 0;
+    } else if (need) {
       startNeed(npc, need, w, h);
     } else if (npc.health <= 3) {
       // Fed and watered but still hurt: go home and rest to heal.
@@ -4497,7 +4594,7 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "wandering";
       npc.wanderTarget = {
         x: Math.max(0.05, Math.min(0.95, npc.x + (npc.x - p.x) * 3)),
-        y: Math.max(0.05, Math.min(0.6, npc.y + (npc.y - p.y) * 3)),
+        y: Math.max(0.05, Math.min(0.95, npc.y + (npc.y - p.y) * 3)),
       };
       npc.drinkTimer = 0;
     } else if (npc.energy <= 1.5 && !isBedtime() &&
@@ -4514,8 +4611,8 @@ function updateNpc(npc, dt, w, h) {
       npc.didBedtimeBathroom = true;
       npc.state = "toBathroom";
       npc.bathroomSpot = null;
-    } else if (isBedtime() || (npc.energy <= 1 && ((gameMinutes % 1440) / 60) >= 20)) {
-      // 10 PM to 2 AM, or exhausted after 8 PM: stop work, go to
+    } else if (isBedtime() || (npc.energy <= 2 && ((gameMinutes % 1440) / 60) >= 18)) {
+      // 10 PM to 2 AM, or exhausted after 6 PM: stop work, go to
       // his starting position and sleep. Wake time is 8 hours
       // after he gets to bed, so a 2 AM bedtime means sleeping
       // in until about 10 AM.
@@ -4568,6 +4665,11 @@ function updateNpc(npc, dt, w, h) {
       } else if (npc.knowledge.farmWheat && npc.inventory.grassSeed > 0 && emptyCell(w, h)) {
         npc.state = "toPlant";
         npc.targetCell = null;
+      } else if (houseTask(npc, w, h)) {
+        // Shelter is survival, not a luxury after stockpiles:
+        // haul/chop for the hut before gathering more seeds.
+        // (Harvest, bread and planting above still come first,
+        // and critical food/water/warmth interrupt everything.)
       } else if (npc.energy >= 1 && npc.knowledge.farmWheat &&
                  npc.inventory.grassSeed < Math.min(seedTarget(npc), emptyCellCount(w, h)) &&
                  grass.some(t => sameSideOfRiver(npc, t.x, t.y, w, h))) {
@@ -4590,6 +4692,25 @@ function updateNpc(npc, dt, w, h) {
                  fireTask(npc, w, h)) {
         // Too dark to see: making fire to see better jumps the
         // queue, ahead of house and stockpiling.
+      } else if (npc.plan && gameMinutes < npc.planUntil &&
+                 npc.plan === "build" && (houseTask(npc, w, h) || fireTask(npc, w, h))) {
+        // Agreed plan: build together.
+      } else if (npc.plan && gameMinutes < npc.planUntil &&
+                 npc.plan === "explore" && npc.state === "idle") {
+        // Agreed plan: explore together — head out past the trees.
+        npc.state = "wandering";
+        npc.wanderTarget = { x: Math.max(0.05, Math.min(9.95,
+            npc.x + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random()))),
+          y: Math.max(0.05, Math.min(0.95, npc.y + (Math.random() - 0.5) * 0.4)) };
+        npc.drinkTimer = 0;
+        learn(npc, 2);
+      } else if (npc.plan && gameMinutes < npc.planUntil &&
+                 (npc.plan === "food" || npc.plan === "store") &&
+                 npc.knowledge.forageMushrooms &&
+                 mushrooms.some(m => sameSideOfRiver(npc, m.x, m.y, w, h))) {
+        // Agreed plan: gather/store food together.
+        npc.state = "toMushroom";
+        npc.targetMushroom = null;
       } else if (npc.focus === "builder" && houseTask(npc, w, h)) {
         // Builder personality: house before fire.
       } else if (!campfire && fireTask(npc, w, h)) {
@@ -4685,11 +4806,13 @@ function updateNpc(npc, dt, w, h) {
     } else if (baby.hunger <= 7 && !npc.carryingFood &&
                npc.inventory.bread === 0 && npc.inventory.mushroom === 0) {
       // No stored food: go fetch real food first.
-      const near = arr => arr.filter(o => sameSideOfRiver(npc, o.x, o.y, w, h))
-        .sort((p, q) => Math.hypot(p.x - npc.x, p.y - npc.y) -
-                        Math.hypot(q.x - npc.x, q.y - npc.y))[0] || null;
-      const g = near(grass);
-      const m = near(mushrooms);
+      const g = nearestTuft(npc, w, h);
+      let m = null, mDist = Infinity;
+      for (let i = 0; i < mushrooms.length; i += 3) {
+        const o = mushrooms[i];
+        const dx = o.x - npc.x, dy = o.y - npc.y, d = dx*dx + dy*dy;
+        if (d < mDist) { mDist = d; m = o; }
+      }
       const pick = m && (!g || Math.hypot(m.x - npc.x, m.y - npc.y) <
                                Math.hypot(g.x - npc.x, g.y - npc.y))
         ? { x: m.x, y: m.y, kind: "mushroom", ref: m }
@@ -4727,12 +4850,25 @@ function updateNpc(npc, dt, w, h) {
 
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
-      const baby = needyBabyFor(npc);
-      if (baby) {
+      // Serve every own baby in this one visit: with twins, the
+      // old most-urgent-only care starved the second baby while
+      // the first was fed, watered and changed in rotation.
+      const myBabies = npcs.filter(b => !b.dead && npcAge(b) < 2 &&
+        (b.parentId === npc.id || b.secondParentId === npc.id ||
+         b.caregiverId === npc.id) &&
+        (b.hunger <= 8 || b.water <= 7 || b.bathroom >= 7 || b.crying ||
+         b.warmth <= 5));
+      const firstBaby = myBabies[0] || needyBabyFor(npc);
+      if (firstBaby && myBabies.some(b => b.water <= 6) && !npc.carryingWater) {
+        npc.state = "toFetchWater";
+        think(npc, `Still thirsty. More water, little one`);
+        return;
+      }
+      for (const baby of (myBabies.length ? myBabies : (firstBaby ? [firstBaby] : []))) {
         const changedDiaper = baby.bathroom >= 7;
         if (baby.hunger <= 7 && (npc.carryingFood || npc.inventory.bread > 0 ||
                                  npc.inventory.mushroom > 0)) {
-          if (npc.carryingFood) npc.carryingFood = false;
+          if (npc.carryingFood) { /* armful of foraged food feeds siblings too */ }
           else if (npc.inventory.bread > 0) npc.inventory.bread -= 1;
           else if (npc.inventory.mushroom > 0) npc.inventory.mushroom -= 1;
           baby.hunger = Math.min(10, baby.hunger + 8);
@@ -4740,13 +4876,8 @@ function updateNpc(npc, dt, w, h) {
           sayTo(npc, baby, ["There you go, eat up little one", "Eat up, little one", "Food for you, baby"], "care");
           { const bl = pickFreshLine(baby, npc, ["Goo goo!", "Gaga!", "Ba ba!", "Da da!", "Ma ma!"]); recordSpoken(baby, npc, bl, "babytalk"); think(baby, bl, true); }
         }
-        if (baby.water <= 6 && !npc.carryingWater) {
-          npc.state = "toFetchWater";
-          think(npc, `Still thirsty. More water, little one`);
-          return;
-        }
-        if (baby.water <= 5 && npc.carryingWater) {
-          npc.carryingWater = false;
+        if (baby.water <= 6 && npc.carryingWater) {
+          /* cupped water shared between siblings in one visit */
           baby.water = Math.min(10, baby.water + 8);
           baby.bathroom = Math.min(10, baby.bathroom + 1);
           sayTo(npc, baby, ["Drink slowly, little one", "Water for you, baby", "Sip sip, little one"], "care");
@@ -4757,6 +4888,7 @@ function updateNpc(npc, dt, w, h) {
           sayTo(npc, baby, ["All clean now", "Clean and dry, little one", "There, much better"], "care");
         }
         baby.feeling = Math.min(10, baby.feeling + 1.5);
+        baby.warmth = Math.min(10, baby.warmth + 6);   // held close, warmed up
         baby.crying = false;
         // Care costs the parent: energy and patience.
         npc.energy = Math.max(0, npc.energy - 0.5);
@@ -4768,6 +4900,8 @@ function updateNpc(npc, dt, w, h) {
         kindAct(npc, baby, 0.8);   // caring softens, baby feels loved
         remember(npc, `Took care of ${baby.name}`);
       }
+      npc.carryingFood = false;
+      npc.carryingWater = false;
       npc.state = "returning";
     }
   } else if (npc.state === "takingBreak") {
@@ -4782,7 +4916,7 @@ function updateNpc(npc, dt, w, h) {
       };
     }
     moveToward(npc, npc.paceTarget.x, npc.paceTarget.y, dt, w, h, 18);
-    if (npc.energy >= 4) npc.state = "idle";
+    if (npc.energy >= 5) npc.state = "idle";
   } else if (npc.state === "toInspect") {
     // Walk to the thing and inspect it to learn about it.
     const t = npc.inspectTarget;
@@ -4835,10 +4969,9 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "toWash";
     }
   } else if (npc.state === "toWash") {
-    const center = riverYAt(npc.x * w, h);
-    const northSide = npc.y * h < center;
-    const bankY = (center + (northSide ? -1 : 1) *
-      (river.width / 2 + npc.radius - 4)) / h;
+    const _rc = riverYAt(npc.x * w, h);
+    const bankY = (npc.y * h < _rc ? _rc - river.width / 2 - npc.radius + 4
+                                    : _rc + river.width / 2 + npc.radius - 4) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
       npc.state = "washing";
       npc.drinkTimer = 2;
@@ -4866,7 +4999,7 @@ function updateNpc(npc, dt, w, h) {
              [npc.homeX - 0.25, npc.homeY + 0.08], [npc.homeX + 0.05, npc.homeY - 0.2]];
         const valid = candidates.filter(([x, y]) =>
           x > 0.05 && x < 0.95 && y > 0.05 &&
-          y * h < riverYAt(x * w, h) - river.width / 2 - 30 &&
+          Math.abs(y * h - riverYAt(x * w, h)) > river.width / 2 + 30 &&
           !insideField(x, y, w, h));
         // Desperate: nearest spot wins, no time for far corners.
         const spot = (npc.bathroom >= 6 && valid.length
@@ -4893,13 +5026,10 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "returning";
     }
   } else if (npc.state === "toWater") {
-    // Approach the nearest bank on the NPC's current side. Always
-    // targeting the north bank strands south-bank NPCs against the
-    // river collision wall until the stuck-task reset fires.
-    const center = riverYAt(npc.x * w, h);
-    const northSide = npc.y * h < center;
-    const bankY = (center + (northSide ? -1 : 1) *
-      (river.width / 2 + npc.radius - 4)) / h;
+    // Stand at the bank, dot touching the water.
+    const _rc = riverYAt(npc.x * w, h);
+    const bankY = (npc.y * h < _rc ? _rc - river.width / 2 - npc.radius + 4
+                                    : _rc + river.width / 2 + npc.radius - 4) / h;
     if (moveToward(npc, npc.x, bankY, dt, w, h)) {
       npc.state = "drinking";
       npc.drinkTimer = 2;
@@ -4924,7 +5054,7 @@ function updateNpc(npc, dt, w, h) {
       }
     }
   } else if (npc.state === "toFood") {
-    if (!npc.targetTuft || !grass.includes(npc.targetTuft)) {
+    if (!npc.targetTuft) {
       npc.targetTuft = nearestTuft(npc, w, h);
     }
     if (!npc.targetTuft) {
@@ -4946,8 +5076,8 @@ function updateNpc(npc, dt, w, h) {
       npc.bathroom = Math.min(10, npc.bathroom + 0.5);
       npc.inventory.grassSeed += 1;
       discover(npc, "seeds", "Grass drops seeds when eaten", 15); learn(npc, 3);
-      if (npc.hunger <= NEED_THRESHOLD) {
-        npc.state = "toFood";
+      if (npc.hunger <= 7) {
+        npc.state = "toFood";   // eat a real meal, not a nibble
       } else if (npc.water <= 7) {
         npc.state = "toWater";   // top up water on the same trip
       } else {
@@ -4973,7 +5103,7 @@ function updateNpc(npc, dt, w, h) {
           !crops.some(c => c.col === npc.targetCell.col && c.row === npc.targetCell.row) &&
           !cellBlocked(npc.targetCell.col, npc.targetCell.row, w, h)) {
         npc.inventory.grassSeed -= 1;
-        npc.energy -= 1;   // planting each seed costs 1 energy
+        npc.energy -= 0.4;   // planting a seed is light work
         crops.push({ col: npc.targetCell.col, row: npc.targetCell.row, plantedAt: gameMinutes });
         // Grass under the brown patch just disappears.
         const pos = cellPos(npc.targetCell.col, npc.targetCell.row, w, h);
@@ -5007,7 +5137,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         crops.splice(i, 1);
         npc.inventory.wheat += 1;
-        npc.energy -= 1;   // harvesting 1 wheat costs 1 energy
+        npc.energy -= 0.6;   // harvesting wheat is moderate work
         discover(npc, "wheat", "Harvested wheat", 15); learn(npc, 5); injuryRoll(npc, 0.03, "harvesting");
       }
       npc.targetCrop = null;
@@ -5015,7 +5145,7 @@ function updateNpc(npc, dt, w, h) {
     }
   } else if (npc.state === "toSeed") {
     // Collect grass seeds tuft to tuft, chaining without trips home.
-    if (!npc.targetTuft || !grass.includes(npc.targetTuft)) {
+    if (!npc.targetTuft) {
       npc.targetTuft = nearestTuft(npc, w, h);
     }
     if (!npc.targetTuft) {
@@ -5031,7 +5161,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) grass.splice(i, 1);
       npc.targetTuft = null;
       npc.inventory.grassSeed += 1;
-      npc.energy -= 1;   // getting a seed costs 1 energy
+      npc.energy -= 0.4;   // getting a seed is light work
       learn(npc, 2); injuryRoll(npc, 0.02, "gathering seeds");
       // Collect multiple seeds first, then plant them all in one
       // trip. Gather until he can fill the field (or the stockpile
@@ -5104,7 +5234,7 @@ function updateNpc(npc, dt, w, h) {
       }
     }
   } else if (npc.state === "toMushroom") {
-    if (!npc.targetMushroom || !mushrooms.includes(npc.targetMushroom)) {
+    if (!npc.targetMushroom) {
       let best = null, bestDist = Infinity;
       for (const m of mushrooms) {
         if (!sameSideOfRiver(npc, m.x, m.y, w, h)) continue;
@@ -5126,7 +5256,7 @@ function updateNpc(npc, dt, w, h) {
       if (i >= 0) {
         mushrooms.splice(i, 1);
         npc.inventory.mushroom += 1;   // stored for later
-        npc.energy -= 1;   // picking a mushroom costs 1 energy
+        npc.energy -= 0.4;   // picking a mushroom is light work
         discover(npc, "mushrooms", "Found mushrooms to eat", 10); learn(npc, 3); injuryRoll(npc, 0.03, "picking mushrooms");
       }
       npc.targetMushroom = null;
@@ -5137,7 +5267,7 @@ function updateNpc(npc, dt, w, h) {
         ? "toMushroom" : "returning";
     }
   } else if (npc.state === "toRock") {
-    if (!npc.targetRock || !rocks.includes(npc.targetRock)) {
+    if (!npc.targetRock) {
       let best = null, bestDist = Infinity;
       for (const r of rocks) {
         if (!sameSideOfRiver(npc, r.x, r.y, w, h)) continue;
@@ -5211,7 +5341,7 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "returning";
     }
   } else if (npc.state === "toTree") {
-    if (!npc.targetTree || !trees.includes(npc.targetTree)) {
+    if (!npc.targetTree) {
       let best = null, bestDist = Infinity;
       for (const t of trees) {
         if (!sameSideOfRiver(npc, t.x, t.y, w, h)) continue;
@@ -5252,21 +5382,41 @@ function updateNpc(npc, dt, w, h) {
       npc.state = "returning";
     }
   } else if (npc.state === "toBuild") {
-    if (!npc.buildSite) npc.buildSite = pickHutSite(npc, w, h);
-    if (!npc.buildSite) {
-      npc.state = "returning";
-    } else if (moveToward(npc, npc.buildSite.x, npc.buildSite.y + 0.035, dt, w, h)) {
-      npc.state = "building";
-      npc.drinkTimer = 10;
+    if (hut) { npc.state = "returning"; }
+    else {
+      if (!hutSite) hutSite = pickHutSite(npc, w, h);
+      npc.buildSite = hutSite;
+      if (!npc.buildSite) {
+        npc.state = "returning";
+      } else if (moveToward(npc, npc.buildSite.x, npc.buildSite.y + 0.035, dt, w, h)) {
+        npc.state = "building";
+        npc.drinkTimer = 6;
+      }
     }
   } else if (npc.state === "building") {
     npc.drinkTimer -= dt * workRate(npc);
     if (npc.drinkTimer <= 0) {
-      if (npc.inventory.logs >= HUT_LOG_COST && npc.buildSite) {
-        npc.inventory.logs -= HUT_LOG_COST;
-        hut = npc.buildSite;
-        discover(npc, "builtHut", "Built a hut to sleep in", 40);
-        npc.energy -= 6;   // building the hut uses lots of energy
+      if (!hut && npc.buildSite) {
+        // Deposit this load into the shared pile.
+        const deposit = Math.min(npc.inventory.logs,
+                                 Math.max(0, HUT_LOG_COST - hutLogs));
+        npc.inventory.logs -= deposit;
+        hutLogs += deposit;
+        npc.energy -= 1;   // hauling/stacking the load
+        if (deposit > 0) remember(npc, `Stacked ${deposit} logs for the hut (${hutLogs}/${HUT_LOG_COST})`);
+        if (hutLogs >= HUT_LOG_COST) {
+          // Clear the footprint, then raise the hut.
+          const site = npc.buildSite;
+          for (let i = trees.length - 1; i >= 0; i--)
+            if (Math.hypot((trees[i].x - site.x) * w, (trees[i].y - site.y) * h) < 50) trees.splice(i, 1);
+          for (let i = rocks.length - 1; i >= 0; i--)
+            if (Math.hypot((rocks[i].x - site.x) * w, (rocks[i].y - site.y) * h) < 42) rocks.splice(i, 1);
+          hut = site;
+          hutLogs = 0;
+          discover(npc, "builtHut", "Built a hut to sleep in", 40);
+          npc.energy -= 4;   // raising walls is heavy work
+          think(npc, "A hut! Shelter at last");
+        }
       }
       npc.buildSite = null;
       npc.state = "returning";
@@ -5382,7 +5532,15 @@ function updateNpc(npc, dt, w, h) {
     }
     moveToward(npc, npc.crawlTarget.x, npc.crawlTarget.y, dt, w, h, 6);
   } else if (npc.state === "approaching" && npc.approachTarget) {
-    if (moveToward(npc, npc.approachTarget.x, npc.approachTarget.y, dt, w, h)) {
+    npc.approachTimer = (npc.approachTimer || 0) + dt;
+    if (npc.approachTarget.dead || npc.approachTimer > 45) {
+      // Gave up the chase: a moving target must not drag him
+      // across the map for hours while needs drain.
+      npc.approachTarget = null;
+      npc.approachTimer = 0;
+      npc.state = "idle";
+    } else if (moveToward(npc, npc.approachTarget.x, npc.approachTarget.y, dt, w, h)) {
+      npc.approachTimer = 0;
       // Stay and converse: real interaction, not run up/run away.
       // Duration from chat/anger/fear bars, completely random.
       npc.state = "conversing";
@@ -5478,19 +5636,33 @@ function cellPos(col, row, w, h) {
 
 // A square can't be planted on another object.
 function cellBlocked(col, row, w, h) {
+  const day = Math.floor(gameMinutes / 1440);
+  const cache = cellBlocked._c;
+  if (cache && cache.day === day && cache.w === w && cache.h === h &&
+      cache.fx === FIELD.centerX && cache.fy === FIELD.centerY) {
+    const hit = cache.map[col + "," + row];
+    if (hit !== undefined) return hit;
+  } else {
+    cellBlocked._c = { day, w, h, fx: FIELD.centerX, fy: FIELD.centerY, map: {} };
+  }
   const pos = cellPos(col, row, w, h);
   const cx = pos.x * w, cy = pos.y * h;
   const half = FIELD.cell / 2;
+  let blocked = false;
   for (const t of trees) {
-    if (Math.hypot(t.x * w - cx, t.y * h - cy) < half + 22 * t.scale) return true;
+    const dx = t.x * w - cx, dy = t.y * h - cy, r = half + 22 * t.scale;
+    if (dx*dx + dy*dy < r*r) { blocked = true; break; }
   }
-  for (const r of rocks) {
-    if (Math.hypot(r.x * w - cx, r.y * h - cy) < half + 14 * r.scale) return true;
+  if (!blocked) for (const r of rocks) {
+    const dx = r.x * w - cx, dy = r.y * h - cy, rr = half + 14 * r.scale;
+    if (dx*dx + dy*dy < rr*rr) { blocked = true; break; }
   }
-  for (const m of mushrooms) {
-    if (Math.hypot(m.x * w - cx, m.y * h - cy) < half + 8 * m.scale) return true;
+  if (!blocked) for (const m of mushrooms) {
+    const dx = m.x * w - cx, dy = m.y * h - cy, r = half + 8 * m.scale;
+    if (dx*dx + dy*dy < r*r) { blocked = true; break; }
   }
-  return false;
+  cellBlocked._c.map[col + "," + row] = blocked;
+  return blocked;
 }
 
 function fieldBlockedCount(w, h) {
@@ -5605,6 +5777,14 @@ function drawCrops(w, h) {
 // sleep and rest, and leaves in the morning.
 let hut = null;   // { x, y } fractions, door at bottom centre
 const HUT_LOG_COST = 10;
+// Shared building site + log stockpile. One person cannot carry
+// 10 logs (10 x 20 weight = the whole 200 limit, so any seed or
+// bread in the pack forced a log drop and the hut could NEVER be
+// built). Builders haul loads to the site and deposit them; the
+// hut rises when the pile reaches the cost. Anyone who knows
+// huts can contribute.
+let hutSite = null;
+let hutLogs = 0;
 let outhouse = null;   // bathroom hut, away from the house but nearby
 const OUTHOUSE_LOG_COST = 8;
 
@@ -5640,7 +5820,7 @@ function drawHut(w, h) {
 let campfire = null;   // { x, y } fractions
 
 function nearFire(npc) {
-  return campfire && Math.hypot(npc.x - campfire.x, npc.y - campfire.y) < 0.18;
+  return campfire && Math.hypot(npc.x - campfire.x, npc.y - campfire.y) < 0.3;
 }
 
 function drawGroundPiles(w, h) {
@@ -5760,10 +5940,17 @@ function nearPoop(npc) {
 // and he learns from it: intelligence goes up and he starts
 // going to the far corners (and wants an outhouse).
 function poopNearLiving(npc, x, y, h) {
-  const nearHome = Math.hypot(x - npc.homeX, y - npc.homeY) < 0.15;
-  const nearWater = Math.abs(y * h - riverYAt(x * window.innerWidth, h)) < river.width;
-  const nearCrops = insideField(x, y, window.innerWidth, h);
-  return nearHome || nearWater || nearCrops;
+  const dx = x - npc.homeX, dy = y - npc.homeY;
+  if (dx*dx + dy*dy < 0.0225) return true;
+  if (Math.abs(y - river.y) * h < river.width + 14) return true;
+  return insideField(x, y, window.innerWidth, h);
+}
+function poopNearLivingCached(npc) {
+  if (npc._poopAt && gameMinutes - npc._poopAt < 60) return npc._poopNear;
+  npc._poopNear = poops.some(p =>
+    poopNearLiving(npc, p.x, p.y, window.innerHeight));
+  npc._poopAt = gameMinutes;
+  return npc._poopNear;
 }
 
 function poopLesson(npc, x, y, h) {
@@ -5893,7 +6080,7 @@ function refreshKnowledge(npc) {
   if (i >= 250 && npc.inspected && npc.inspected.tree && !k.chopTrees) { k.chopTrees = true; discover(npc, "wood", "Discovered wood from trees", 15); }
   if (i >= 350 && k.chopTrees && npc.discoveries.includes("logs") && (npc.creativity ?? 5) >= 6 && !k.craftWood) { k.craftWood = true; discover(npc, "woodcraft", "Learned sticks and planks", 15); }
   if (i >= 400 && npc.discoveries.includes("wheat") && !k.craftBread) { k.craftBread = true; discover(npc, "bread", "Figured out baking bread", 15); }
-  if (i >= 300 && k.chopTrees && k.craftWood && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
+  if (i >= 300 && k.chopTrees && npc.discoveries.includes("logs") && !k.buildHut) { k.buildHut = true; discover(npc, "hut", "Imagined building a hut", 20); }
   if (i >= 400 && !k.cleaning) { k.cleaning = true; discover(npc, "cleaning", "Realized poop near home should be removed", 20); }
 }
 
@@ -6432,6 +6619,8 @@ if (loadingEl) loadingEl.remove();
 // Debug hook for probes.
 window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, cellBlocked,
                    get hut() { return hut; },
+                   get hutSite() { return hutSite; },
+                   get hutLogs() { return hutLogs; },
                    get campfire() { return campfire; },
                    get outhouse() { return outhouse; },
                    get minutes() { return gameMinutes; },
@@ -6442,7 +6631,7 @@ window.__world = { npcs, grass, river, crops, mushrooms, trees, poops, FIELD, ce
                    conversationLines, sayTo, recordSpoken, pairTalkMemory,
                    evilAct, evilTick, evilDialogue, applyEvilTalk, victimReact,
                    hitNpc, killNpc, reactToEvent, fightExchange,
-                   tensionOf, addTension, attackDamage, isKin,
+                   tensionOf, addTension, attackDamage, isKin, simStats,
                    greetedRecently, recentlySaidTo, isGreetingLine, think,
                    talkImpact, dramaOf, dramaTick, lifeTick };
 </script>
