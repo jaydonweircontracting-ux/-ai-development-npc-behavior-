@@ -5542,7 +5542,7 @@ function updateNpc(npc, dt, w, h) {
     }
   } else if (npc.state === "conversing") {
     ensureMind(npc);
-    if (!npc._talkAt || gameMinutes >= npc._talkAt) {
+    if (npc.id < (npc.approachTarget?npc.approachTarget.id:999) && (!npc._talkAt || gameMinutes >= npc._talkAt)) {
       npc._talkAt = gameMinutes + 1; npc.converseUntil = gameMinutes + 60;
       const other = npc.approachTarget;
       if (other && !other.dead) {
