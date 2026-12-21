@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=2;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=3;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,gameMinutes=480,cam={x:0,y:0,z:1,tz:1},selected=null,uiTab='stats';
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px'}addEventListener('resize',resize);resize();
 const trees=[],rocks=[],mush=[],grass=[],berries=[],poops=[];
@@ -10,7 +10,7 @@ for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000
 for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000,amt:16});
 const R=()=>1+Math.floor(Math.random()*10);
 function makeNpc(x,color,name){return{x,y:0,color,name,age:25,hp:10,maxHp:10,food:10,water:10,energy:10,warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),dexterity:R(),constitution:R(),wisdom:R(),charisma:R(),luck:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},conversations:[],state:'wandering',tx:x,ty:0,face:0,bubbles:[]}}
-const npcs=[makeNpc(-40,'#3a7bd5','Thomas'),makeNpc(40,'#ff5fa2','Eliza')];
+const npcs=[];
 let drag=null,tapStart=null;const pointers=new Map();let pinchD=0;
 cv.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
 cv.addEventListener('pointermove',e=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
