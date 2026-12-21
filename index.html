@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=10;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=11;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,gameMinutes=480,cam={x:0,y:0,z:1,tz:1},selected=null,uiTab='stats';
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px'}addEventListener('resize',resize);resize();
 const trees=[],rocks=[],mush=[],grass=[],berries=[],poops=[];
@@ -11,7 +11,7 @@ for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*200
 const R=()=>1+Math.floor(Math.random()*10);
 const MALE=['Thomas','James','John','Peter','David','Michael','Robert','William','Henry','George'];const FEMALE=['Eliza','Mary','Anna','Sarah','Emma','Laura','Kate','Nina','Clara','Rosa'];
 const LAST=['Stone','River','Wolf','Oak','Fern','Clay','Hawk','Bear','Elm','Fox','Ash','Brook','Field','Hill','Lake','Marsh','North','Pine','Reed','Vale'];
-function makeNpc(x){const female=Math.random()<0.5;const first=(female?FEMALE:MALE)[Math.floor(Math.random()*10)];const name=first+' '+LAST[Math.floor(Math.random()*LAST.length)];return{x,y:0,color:female?'#ff5fa2':'#3a7bd5',gender:female?'Female':'Male',name,age:18+Math.floor(Math.random()*23),face:0,bubbles:[],memories:[],discoveries:[],relationships:{},conversations:[]}}
+function makeNpc(x){const female=Math.random()<0.5;const first=(female?FEMALE:MALE)[Math.floor(Math.random()*10)];const name=first+' '+LAST[Math.floor(Math.random()*LAST.length)];return{x,y:0,color:female?'#ff5fa2':'#3a7bd5',gender:female?'Female':'Male',name,age:18+Math.floor(Math.random()*23),hp:10,food:10,water:10,face:0,bubbles:[],memories:[],discoveries:[],relationships:{},conversations:[]}}
 const npcs=[makeNpc(0)];
 let drag=null,tapStart=null;const pointers=new Map();let pinchD=0;
 cv.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
@@ -64,9 +64,13 @@ function draw(){
  const hh=Math.floor(gameMinutes/60)%24,mm=Math.floor(gameMinutes%60),ap=hh>=12?'PM':'AM',h12=hh%12||12;
  ctx.fillText('June 1, Year 0001 BC  '+h12+':'+String(mm).padStart(2,'0')+' '+ap,W-100,32);
  ['+1h','+4h','+10h'].forEach((b,i)=>{ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190+i*62,48,56,28);ctx.fillStyle='#fff';ctx.fillText(b,W-162+i*62,67)});
- if(selected){ctx.fillStyle='rgba(0,0,0,0.82)';ctx.fillRect(10,60,300,120);
+ if(selected){ctx.fillStyle='rgba(0,0,0,0.82)';ctx.fillRect(10,60,300,190);
   ctx.fillStyle='#c0392b';ctx.fillRect(260,70,40,30);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 14px sans-serif';ctx.fillText('✕',280,90);
-  ctx.textAlign='left';ctx.font='bold 16px sans-serif';ctx.fillText(selected.name+'  '+selected.gender+'  Age '+selected.age,20,95)}
+  ctx.textAlign='left';ctx.font='bold 16px sans-serif';ctx.fillText(selected.name+'  '+selected.gender+'  Age '+selected.age,20,95);
+  ctx.font='13px sans-serif';
+  [['HP',selected.hp,'#e74c3c'],['Hunger',selected.food,'#e67e22'],['Thirst',selected.water,'#3498db']].forEach((b,i)=>{
+   ctx.fillStyle='#fff';ctx.fillText(b[0]+' '+b[1]+'/10',20,125+i*35);
+   ctx.fillStyle='#333';ctx.fillRect(110,112+i*35,180,16);ctx.fillStyle=b[2];ctx.fillRect(110,112+i*35,180*b[1]/10,16)})}
  requestAnimationFrame(draw);
 }
 draw();window.__world={npcs,trees,rocks};
