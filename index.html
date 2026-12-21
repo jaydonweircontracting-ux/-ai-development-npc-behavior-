@@ -1,13 +1,15 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=11;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=12;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,gameMinutes=480,cam={x:0,y:0,z:1,tz:1},selected=null,uiTab='stats';
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px'}addEventListener('resize',resize);resize();
 const trees=[],rocks=[],mush=[],grass=[],berries=[],poops=[];
-for(let i=0;i<160;i++)trees.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-for(let i=0;i<40;i++)rocks.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
-for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000,amt:16});
+const riverY=x=>180+Math.sin(x/200)*30;
+const offRiver=()=>{let x,y;do{x=Math.random()*2000-1000;y=Math.random()*2000-1000}while(y>riverY(x)-30&&y<riverY(x)+90);return{x,y}};
+for(let i=0;i<160;i++)trees.push(offRiver());
+for(let i=0;i<40;i++)rocks.push(offRiver());
+for(let i=0;i<120;i++)mush.push(offRiver());
+for(let i=0;i<800;i++)grass.push(offRiver());
+for(let i=0;i<60;i++)berries.push({...offRiver(),amt:16});
 const R=()=>1+Math.floor(Math.random()*10);
 const MALE=['Thomas','James','John','Peter','David','Michael','Robert','William','Henry','George'];const FEMALE=['Eliza','Mary','Anna','Sarah','Emma','Laura','Kate','Nina','Clara','Rosa'];
 const LAST=['Stone','River','Wolf','Oak','Fern','Clay','Hawk','Bear','Elm','Fox','Ash','Brook','Field','Hill','Lake','Marsh','North','Pine','Reed','Vale'];
