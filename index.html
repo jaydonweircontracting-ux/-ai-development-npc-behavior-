@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=7;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=8;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,gameMinutes=480,cam={x:0,y:0,z:1,tz:1},selected=null,uiTab='stats';
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px'}addEventListener('resize',resize);resize();
 const trees=[],rocks=[],mush=[],grass=[],berries=[],poops=[];
@@ -64,6 +64,9 @@ function draw(){
  const hh=Math.floor(gameMinutes/60)%24,mm=Math.floor(gameMinutes%60),ap=hh>=12?'PM':'AM',h12=hh%12||12;
  ctx.fillText('June 1, Year 0001 BC  '+h12+':'+String(mm).padStart(2,'0')+' '+ap,W-100,32);
  ['+1h','+4h','+10h'].forEach((b,i)=>{ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190+i*62,48,56,28);ctx.fillStyle='#fff';ctx.fillText(b,W-162+i*62,67)});
+ if(selected){ctx.fillStyle='rgba(0,0,0,0.82)';ctx.fillRect(10,60,300,120);
+  ctx.fillStyle='#c0392b';ctx.fillRect(260,70,40,30);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 14px sans-serif';ctx.fillText('✕',280,90);
+  ctx.textAlign='left';ctx.font='bold 16px sans-serif';ctx.fillText(selected.name+'  Age '+selected.age,20,95)}
  requestAnimationFrame(draw);
 }
 draw();window.__world={npcs,trees,rocks};
