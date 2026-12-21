@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=5;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=6;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,gameMinutes=480,cam={x:0,y:0,z:1,tz:1},selected=null,uiTab='stats';
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px'}addEventListener('resize',resize);resize();
 const trees=[],rocks=[],mush=[],grass=[],berries=[],poops=[];
@@ -62,34 +62,6 @@ function draw(){
  const hh=Math.floor(gameMinutes/60)%24,mm=Math.floor(gameMinutes%60),ap=hh>=12?'PM':'AM',h12=hh%12||12;
  ctx.fillText('June 1, Year 0001 BC  '+h12+':'+String(mm).padStart(2,'0')+' '+ap,W-100,32);
  ['+1h','+4h','+10h'].forEach((b,i)=>{ctx.fillStyle='rgba(0,0,0,0.55)';ctx.fillRect(W-190+i*62,48,56,28);ctx.fillStyle='#fff';ctx.fillText(b,W-162+i*62,67)});
- if(selected){const n=selected;ctx.fillStyle='rgba(0,0,0,0.82)';ctx.fillRect(10,60,300,560);
-  ctx.fillStyle='#c0392b';ctx.fillRect(260,70,40,30);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 14px sans-serif';ctx.fillText('✕',280,90);
-  ctx.textAlign='left';let y=88;const line=t=>{ctx.fillText(t,20,y);y+=20};
-  ctx.font='bold 16px sans-serif';line(n.name+'  Age '+n.age);ctx.font='13px sans-serif';
-  ['stats','memory','relations','discoveries','chat','thoughts'].forEach((t,i)=>{ctx.fillStyle=uiTab===t?'#f1c40f':'#555';ctx.fillRect(14+i*49,y,46,24);ctx.fillStyle=uiTab===t?'#000':'#fff';ctx.textAlign='center';ctx.fillText(t.slice(0,6),37+i*49,y+16);ctx.textAlign='left'});y+=36;
-  if(uiTab==='stats'){
-   line('NEEDS');line('HP '+n.hp.toFixed(1)+'/'+n.maxHp+'  Food '+n.food.toFixed(1)+'  Water '+n.water.toFixed(1));
-   line('Energy '+n.energy.toFixed(1)+'  Warmth '+n.warmth.toFixed(1)+'  Bathroom '+n.bathroom.toFixed(1));
-   line('Hygiene '+n.hygiene.toFixed(1)+'  Health '+n.health.toFixed(1)+'  Mood '+n.mood.toFixed(1));
-   line('BODY');line('STR '+n.strength+' DEX '+n.dexterity+' CON '+n.constitution+' INT '+Math.round(n.intelligence/100));
-   line('WIS '+n.wisdom+' CHA '+n.charisma+' LUK '+n.luck+' AGI '+n.agility);line('Pain '+n.pain+'  Sick '+n.sick);
-   line('BRAIN');line('Intelligence '+n.intelligence+'  Memory '+n.memory+'  Personality '+n.personality);
-   line('Language '+n.language+'  Curiosity '+n.curiosity+'  Creativity '+n.creativity);
-   line('EMOTIONS');line('Fear '+n.fear+'  Anger '+n.anger+'  Stress '+n.stress+'  Lonely '+n.lonely.toFixed(1));
-   line('Happiness '+n.happiness+'  Courage '+n.courage+'  Patience '+n.patience);
-   line('SOCIAL');line('Empathy '+n.empathy+'  Sociability '+n.sociability+'  Trust '+n.trust);
-   line('Love '+n.love+'  Attraction '+n.attraction+'  Loyalty '+n.loyalty);
-   line('Aggression '+n.aggression+'  Confidence '+n.confidence);
-   line('SINS');line('Evil '+n.evil+'  Greed '+n.greed+'  Wrath '+n.wrath+'  Envy '+n.envy);
-   line('Lust '+n.lust+'  Pride '+n.pride+'  Gluttony '+n.gluttony+'  Sloth '+n.sloth);
-   line('WORLD');line('State '+n.state+'  Memories '+n.memories.length+'  Discoveries '+n.discoveries.length);
-   line('Home '+(n.home||'none')+'  Job '+(n.job||'none'));
-  }else if(uiTab==='memory'){n.memories.slice(-14).forEach(m=>line(m.t))}
-  else if(uiTab==='relations'){Object.entries(n.relationships).forEach(([k,v])=>line(k+': '+v.toFixed(1)+' '+(v>=8?'Partner':v>=6?'Friend':v>=4?'Acquaintance':'Stranger')))}
-  else if(uiTab==='discoveries'){line('Can create: '+(n.discoveries.join(', ')||''))}
-  else if(uiTab==='chat'){n.conversations.slice(-14).forEach(c=>line(c))}
-  else if(uiTab==='thoughts'){line(n.food<4?"I'm hungry, need food.":n.water<4?"I'm thirsty, river.":n.lonely>6?"I want company.":"Exploring, staying alive.");line('State: '+n.state)}
- }
  requestAnimationFrame(draw);
 }
 draw();window.__world={npcs,trees,rocks};
