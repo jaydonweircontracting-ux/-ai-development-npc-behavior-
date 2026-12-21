@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>NPC World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#2e9e44}canvas{display:block;touch-action:none}</style></head><body><canvas id="c"></canvas><script>
-const BUILD=4;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const BUILD=5;const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let W,H,gameMinutes=480,cam={x:0,y:0,z:1,tz:1},selected=null,uiTab='stats';
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;cv.style.width=W+'px';cv.style.height=H+'px'}addEventListener('resize',resize);resize();
 const trees=[],rocks=[],mush=[],grass=[],berries=[],poops=[];
@@ -9,7 +9,7 @@ for(let i=0;i<120;i++)mush.push({x:Math.random()*2000-1000,y:Math.random()*2000-
 for(let i=0;i<800;i++)grass.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000});
 for(let i=0;i<60;i++)berries.push({x:Math.random()*2000-1000,y:Math.random()*2000-1000,amt:16});
 const R=()=>1+Math.floor(Math.random()*10);
-function makeNpc(x,color,name){return{x,y:0,color,name,age:25,hp:10,maxHp:10,food:10,water:10,energy:10,warmth:10,bathroom:0,hygiene:10,health:10,mood:5,strength:R(),dexterity:R(),constitution:R(),wisdom:R(),charisma:R(),luck:R(),agility:R(),pain:0,sick:0,intelligence:300+Math.floor(Math.random()*600),memory:R(),personality:R(),language:0,curiosity:R(),creativity:R(),fear:R(),anger:R(),stress:0,lonely:5,happiness:5,courage:R(),patience:R(),empathy:R(),sociability:R(),trust:R(),love:R(),attraction:R(),loyalty:R(),aggression:R(),confidence:R(),evil:R(),greed:R(),wrath:R(),envy:R(),lust:R(),pride:R(),gluttony:R(),sloth:R(),memories:[],discoveries:[],inventory:{},home:null,job:null,family:[],relationships:{},conversations:[],state:'wandering',tx:x,ty:0,face:0,bubbles:[]}}
+function makeNpc(x,color,name){return{x,y:0,color,name,age:25,face:0,bubbles:[],memories:[],discoveries:[],relationships:{},conversations:[]}}
 const npcs=[makeNpc(0,'#3a7bd5','Thomas')];
 let drag=null,tapStart=null;const pointers=new Map();let pinchD=0;
 cv.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});drag={x:e.clientX,y:e.clientY};tapStart={x:e.clientX,y:e.clientY}});
@@ -26,52 +26,7 @@ cv.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);if(pointers.siz
  tapStart=null});
 cv.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);pinchD=0});
 function say(n,t){n.bubbles.push({t,at:Date.now()});npcs.forEach(m=>m.conversations.push(n.name+": "+t))}
-function tick(){
- for(const n of npcs){
-  n.food=Math.max(0,n.food-0.001);n.water=Math.max(0,n.water-0.0015);n.energy=Math.max(0,n.energy-0.001);
-  n.bathroom=Math.min(10,n.bathroom+0.001);n.hygiene=Math.max(0,n.hygiene-0.0005);n.lonely=Math.min(10,n.lonely+0.001);
-  const hr=(gameMinutes/60)%24;
-  n.warmth=Math.max(0,Math.min(10,n.warmth+((hr>6&&hr<19)?0.001:-0.001)));
-  if(n.food<=0||n.water<=0||n.warmth<=0)n.hp=Math.max(0,n.hp-0.001);else if(n.food>5&&n.water>5)n.hp=Math.min(n.maxHp,n.hp+0.0005);
-  n.health=Math.max(0,Math.min(10,(n.food+n.water+n.energy+n.hygiene)/4));
-  n.mood=Math.max(0,Math.min(10,(n.food+n.water+n.energy+n.warmth)/4));
-  if(n.bathroom>=7&&n.state!=='bathroom'){n.state='bathroom';n._bt=Date.now()}
-  if(n.state==='bathroom'&&Date.now()-n._bt>3000){poops.push({x:n.x+14,y:n.y+10});n.bathroom=0;n.state='wandering'}
-  if(n.food<4){const src=[...berries.filter(b=>b.amt>0),...mush].sort((a,b)=>Math.hypot(a.x-n.x,a.y-n.y)-Math.hypot(b.x-n.x,b.y-n.y))[0];
-   if(src){n.tx=src.x;n.ty=src.y;if(Math.hypot(src.x-n.x,src.y-n.y)<22){n.food=Math.min(10,n.food+3);if(src.amt!==undefined)src.amt-=4;else mush.splice(mush.indexOf(src),1);n.bathroom=Math.min(10,n.bathroom+0.5);if(!n.discoveries.includes('food')){n.discoveries.push('food');n.memories.push({t:'Discovered food',at:Math.floor(gameMinutes)})}}}}
-  if(n.water<4){n.tx=n.x;n.ty=165;if(Math.abs(n.y-165)<25){n.water=Math.min(10,n.water+4);n.bathroom=Math.min(10,n.bathroom+0.5)}}
-  if(n.energy<2||hr>=22||hr<6){n.state='sleeping';n.energy=Math.min(10,n.energy+0.01);if(n.energy>=10)n.state='wandering'}
-  if(n.hygiene<3){n.ty=165;if(Math.abs(n.y-165)<25)n.hygiene=Math.min(10,n.hygiene+0.02)}
-  const urgent=n.food<4||n.water<4||n.bathroom>=7||n.energy<2||n.hp<5;
-  if(!urgent&&n.lonely>6&&n.sociability>3){const o=npcs.find(m=>m!==n);if(o){n.tx=o.x;n.ty=o.y}}
-  const o=urgent?null:npcs.find(m=>m!==n);
-  if(o&&Math.hypot(o.x-n.x,o.y-n.y)<70&&Math.abs(Math.atan2(o.y-n.y,o.x-n.x)-n.face)<1.2&&!n._met){
-   n._met=true;o._met=true;n.state='talking';o.state='talking';
-   n._talkUntil=o._talkUntil=Date.now()+60000;n._nextLine=Date.now()+12000;
-   n.tx=o.x+30;n.ty=o.y;o.tx=n.x-30;o.ty=n.y;
-   n.relationships[o.name]=5;o.relationships[n.name]=5;
-   n.memories.push({t:'Met '+o.name,at:Math.floor(gameMinutes)});o.memories.push({t:'Met '+n.name,at:Math.floor(gameMinutes)});
-   say(n,"Hi, I'm "+n.name);setTimeout(()=>say(o,"Hello "+n.name+", I'm "+o.name),3000)}
-  if(n===npcs[0]&&n.state==='talking'&&Date.now()>(n._nextLine||0)){
-   n._nextLine=Date.now()+14000;
-   const other=npcs[1];
-   const topic=n.conversations.length<4?'explore':n.food<6?'food':n.water<6?'water':'explore';
-   const V={food:["I'm getting hungry, seen any food?","My stomach's empty, any berries around?"],water:["I could use some water.","Thirsty. River's that way, right?"],explore:["Nice day out here.","Quiet around here.","Just passing through.","Trees go on forever.","River sounds close.","Ground is soft here.","Wind is picking up.","I was heading that way.","Not much out here yet.","Sky looks clear today."]};
-   const opts=V[topic];const t=opts[Math.floor(Math.random()*opts.length)];n.language=Math.min(100,n.language+1);
-   say(n,t);
-   setTimeout(()=>{const last=other.conversations[other.conversations.length-1]||"";
-    const r=last.includes("hungry")?"Berries nearby, "+n.name+".":last.includes("water")||last.includes("Thirsty")?"River is just south.":last.includes("heading")?"Where to?":last.includes("trees")?"Yeah, forest everywhere.":last.includes("river")||last.includes("River")?"I hear it too.":last.includes("quiet")?"Yeah, it is quiet.":last.includes("day")||last.includes("Sky")?"It is a nice day.":last.includes("Wind")?"Feels like it.":last.includes("Ground")?"Yeah, soft.":"Yeah.";
-    if(!other.memories.some(m=>m.t==='Talked with '+n.name))other.memories.push({t:'Talked with '+n.name,at:Math.floor(gameMinutes)});
-    other.relationships[n.name]=Math.min(10,(other.relationships[n.name]||5)+0.2);n.relationships[other.name]=Math.min(10,(n.relationships[other.name]||5)+0.2);
-    say(other,r)},6000)}
-  if(n.state==='talking'&&Date.now()>n._talkUntil){n.state='wandering';n.lonely=0}
-  const dx=n.tx-n.x,dy=n.ty-n.y,d=Math.hypot(dx,dy);
-  if(d>5)n.face=Math.atan2(dy,dx);else n.face+=0.02;
-  if(d<5&&(n.state==='wandering')){n.tx=(Math.random()-0.5)*600;n.ty=(Math.random()-0.5)*600}
-  else if(n.state==='wandering'){n.x+=dx/d*0.6;n.y+=dy/d*0.6;const ry=180+Math.sin(n.x/200)*30;if(n.y>ry&&n.y<ry+60)n.y=ry-2}
-  n.bubbles=n.bubbles.filter(b=>Date.now()-b.at<6000);
- }
-}
+function tick(){}
 function draw(){
  gameMinutes+=1/60;tick();
  const dpr=Math.min(devicePixelRatio||1,2);ctx.setTransform(dpr,0,0,dpr,0,0);
